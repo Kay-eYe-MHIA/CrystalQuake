@@ -90,7 +90,7 @@ kbd{background:#0006;border:1px solid var(--line);border-radius:4px;padding:0 5p
 .log{background:var(--panel);border:1px solid var(--line);border-radius:10px;height:170px;overflow-y:auto;padding:8px 10px;font-size:13.5px}
 .log p{margin:0 0 5px}
 .log .who{font-weight:700;font-size:11px;padding:1px 6px;border-radius:4px;margin-right:6px;background:#345;white-space:nowrap}
-.who.SN{background:#1d5fa8}.who.HO{background:#6b4fbb}.who.PPP{background:#0b7a6b}.who.PPK{background:#8a5a12}.who.MO{background:#444}.who.Waris{background:#a13b6b}.who.SYS{background:#222;color:var(--mute)}
+.who.SN{background:#fff;color:#142027}.who.HO{background:#6f9fd8;color:#0c1418}.who.PPP{background:#fff;color:#1f2a44;box-shadow:inset 0 -3px #1f2a44}.who.PPK{background:#e9eef0;color:#142027}.who.MO{background:#444}.who.Waris{background:#a13b6b}.who.SYS{background:#222;color:var(--mute)}
 .log .good{color:var(--green)}.log .bad{color:#ff8a8d}.log .info{color:var(--yel)}
 .prompt{margin:8px 0 0}
 .pcard{background:#22180a;border:1px solid var(--amber);border-radius:10px;padding:10px 12px;margin-bottom:8px}
@@ -153,3 +153,5 @@ kbd{background:#0006;border:1px solid var(--line);border-radius:4px;padding:0 5p
   .panel{grid-template-columns:repeat(2,1fr)}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.001s!important}}
+
+.team{background:var(--wall);border-radius:8px;margin:12px 0;padding:6px 6px 0}.team svg{display:block;width:100%;height:auto}.team text[fill='#8fa6ae']{fill:#27404c}

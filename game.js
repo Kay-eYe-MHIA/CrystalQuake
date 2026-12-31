@@ -135,7 +135,7 @@ function renderHome() {
 }
 $('caseGrid').onclick = e => { const b = e.target.closest('[data-case]'); if (b) openBrief(+b.dataset.case); };
 let briefIdx = 0;
-function openBrief(i) { briefIdx = i; const c = CASES[i]; $('bTitle').textContent = `Kes ${i + 1}: ${c.title}`; $('bText').textContent = c.brief; go('brief'); }
+function openBrief(i) { briefIdx = i; const c = CASES[i]; $('bTitle').textContent = `Kes ${i + 1}: ${c.title}`; $('bText').textContent = c.brief; $('bTeam').innerHTML = teamSVG(); go('brief'); }
 $('startCase').onclick = () => startCase(briefIdx);
 
 /* ============================================================
@@ -487,7 +487,7 @@ function refresh() {
   $('bAdrT').textContent = S.adr ? mmss(S.t - S.adrT) + ' ago' : '';
   $('scene').classList.toggle('pumping', S.cpr);
   const cl = $('wallClock'); if (cl) cl.textContent = mmss(S.t);
-  const cn = $('compName'); if (cn) cn.textContent = S.compIdx ? 'Dr Wei Jie' : 'Abang Din';
+  [['compPPK', 0], ['compHO', 1], ['sideHO', 0], ['sidePPK', 1]].forEach(([id, v]) => { const e = $(id); if (e) e.style.display = S.compIdx === v ? '' : 'none'; });
   document.querySelectorAll('#panel .pg').forEach(el => { const b = S.busy[el.dataset.id]; el.style.width = b ? clamp((now - b.t0) / b.ms * 100, 0, 100) + '%' : '0'; });
   const sh = document.querySelector('[data-a="shock"]'); if (sh) sh.classList.toggle('hot', S.d.charged);
 }
@@ -521,19 +521,53 @@ $('panel').onclick = e => {
 };
 $('quitBtn').onclick = () => { if (S) S.over = true; go('home'); };
 
+// Staff figures. Uniforms follow the usual Malaysian public-hospital dress: doctors in blue scrubs,
+// staff nurse in white with a white tudung, PPP in white shirt with epaulettes and navy trousers, PPK all white.
+const LOOK = {
+  MO:  { name: 'Anda (MO)', top: '#6f9fd8', bottom: '#5f8fc9', vneck: 1, steth: 1, hair: '#2a2320', skin: '#e0ac80' },
+  HO:  { name: 'Dr Wei Jie', top: '#6f9fd8', bottom: '#5f8fc9', vneck: 1, steth: 1, hair: '#16161a', skin: '#f0c9a0', specs: 1 },
+  SN:  { name: 'SN Aishah', top: '#ffffff', bottom: '#ffffff', tudung: '#ffffff', long: 1, skin: '#e3b188' },
+  PPP: { name: 'PPP Ravi', top: '#ffffff', bottom: '#1f2a44', epaul: 1, hair: '#111', skin: '#8a5a3c' },
+  PPK: { name: 'Abang Din', top: '#ffffff', bottom: '#f4f6f6', hair: '#2b1d14', skin: '#c68d5f', collar: 1 },
+};
+function fig(role, x, y, o) {
+  o = o || {}; const L = LOOK[role], s = L.skin, ln = 'stroke="#8a9aa0" stroke-width="0.8"';
+  let h = `<g ${o.id ? `id="${o.id}"` : ''} class="${o.cls || ''}">`;
+  h += `<rect x="${x - 15}" y="${y + 58}" width="13" height="52" rx="4" fill="${L.bottom}" ${ln}/><rect x="${x + 2}" y="${y + 58}" width="13" height="52" rx="4" fill="${L.bottom}" ${ln}/>`;
+  if (o.press) h += `<path d="M${x - 19} ${y + 22} L${x - 4} ${y + 76} M${x + 19} ${y + 22} L${x + 4} ${y + 76}" stroke="${s}" stroke-width="9" stroke-linecap="round"/>`;
+  else h += `<rect x="${x - 28}" y="${y + 18}" width="10" height="36" rx="5" fill="${s}"/><rect x="${x + 18}" y="${y + 18}" width="10" height="36" rx="5" fill="${s}"/>`;
+  const sl = L.long ? 32 : 15;
+  h += `<rect x="${x - 29}" y="${y + 15}" width="12" height="${sl}" rx="5" fill="${L.top}" ${ln}/><rect x="${x + 17}" y="${y + 15}" width="12" height="${sl}" rx="5" fill="${L.top}" ${ln}/>`;
+  h += `<path d="M${x - 20} ${y + 62} v-36 q0 -12 12 -12 h16 q12 0 12 12 v36 z" fill="${L.top}" ${ln}/>`;
+  if (L.vneck) h += `<path d="M${x - 7} ${y + 14} l7 11 l7 -11 z" fill="${s}"/><rect x="${x + 5}" y="${y + 32}" width="9" height="8" rx="1" fill="none" stroke="#4f7fbd" stroke-width="0.8"/>`;
+  else h += `<path d="M${x} ${y + 16} v44" stroke="#c5ced2" stroke-width="1"/><path d="M${x - 7} ${y + 14} l7 7 l7 -7" fill="none" stroke="#b5c0c5" stroke-width="1.5"/>`;
+  if (L.epaul) h += `<rect x="${x - 20}" y="${y + 14}" width="11" height="4" rx="1" fill="#1f2a44"/><rect x="${x + 9}" y="${y + 14}" width="11" height="4" rx="1" fill="#1f2a44"/>`;
+  if (!L.vneck) h += `<rect x="${x + 6}" y="${y + 26}" width="8" height="4" rx="1" fill="#1f2a44"/>`;
+  if (L.steth) h += `<path d="M${x - 8} ${y + 15} q-4 22 8 24 q12 -2 8 -24" fill="none" stroke="#23262b" stroke-width="2"/><circle cx="${x + 9}" cy="${y + 41}" r="3.2" fill="#c9d1d6" stroke="#23262b"/>`;
+  if (L.tudung) h += `<path d="M${x - 16} ${y + 2} q0 -20 16 -20 q16 0 16 20 q0 12 7 21 h-46 q7 -9 7 -21z" fill="${L.tudung}" ${ln}/><ellipse cx="${x}" cy="${y + 1}" rx="10" ry="11.5" fill="${s}"/>`;
+  else h += `<circle cx="${x}" cy="${y}" r="13" fill="${s}"/><path d="M${x - 13.5} ${y - 1} q-3 -17 13.5 -17 q16.500 0 13.500 17 q-5 -8 -13.500 -8 q-8.500 0 -13.500 8z" fill="${L.hair}"/>`;
+  h += `<circle cx="${x - 4.5}" cy="${y + 1}" r="1.6" fill="#222"/><circle cx="${x + 4.5}" cy="${y + 1}" r="1.6" fill="#222"/><path d="M${x - 4} ${y + 6.500} q4 3 8 0" fill="none" stroke="#7a3b2e" stroke-width="1.2" stroke-linecap="round"/>`;
+  if (L.specs) h += `<g fill="none" stroke="#222" stroke-width="1"><circle cx="${x - 4.5}" cy="${y + 1}" r="3.6"/><circle cx="${x + 4.5}" cy="${y + 1}" r="3.6"/></g>`;
+  if (!o.noLabel) { const w = L.name.length * 5.2 + 10; h += `<rect x="${x - w / 2}" y="${y - 33}" width="${w}" height="12" rx="6" fill="#142027" opacity=".85"/><text x="${x}" y="${y - 24}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${L.name}</text>`; }
+  return h + '</g>';
+}
+function teamSVG() {
+  const roles = [['MO', 'Medical Officer'], ['HO', 'House Officer'], ['SN', 'Jururawat'], ['PPP', 'Pen. Peg. Perubatan'], ['PPK', 'Pemb. Perawatan']];
+  return `<svg viewBox="0 0 500 170" role="img" aria-label="Your team">${roles.map((r, i) => fig(r[0], 50 + i * 100, 46) + `<text x="${50 + i * 100}" y="166" text-anchor="middle" font-size="9" fill="#8fa6ae">${r[1]}</text>`).join('')}</svg>`;
+}
 function sceneSVG() {
-  const person = (x, y, col, label, cls) => `<g class="${cls || ''}"><circle cx="${x}" cy="${y}" r="13" fill="#c98f62"/><path d="M${x - 20} ${y + 58} q0 -42 20 -42 q20 0 20 42 z" fill="${col}"/><text x="${x}" y="${y + 74}" text-anchor="middle" font-size="10" fill="#27404c" font-weight="700" ${label === '@' ? 'id="compName"' : ''}>${label === '@' ? 'Abang Din' : label}</text></g>`;
   return `<svg viewBox="0 0 520 230" role="img" aria-label="Resuscitation bay">
-  <rect width="520" height="150" fill="#dfe9dc"/><rect y="150" width="520" height="80" fill="#b9c6bd"/><rect y="96" width="520" height="8" fill="#7fb69b"/>
+  <rect width="520" height="150" fill="#dfe9dc"/><rect y="150" width="520" height="80" fill="#b9c6bd"/><rect y="118" width="520" height="8" fill="#7fb69b"/>
   <g stroke="#a9b7ad" stroke-width="1">${[0, 65, 130, 195, 260, 325, 390, 455].map(x => `<line x1="${x}" y1="150" x2="${x - 30}" y2="230"/>`).join('')}</g>
-  <rect x="14" y="12" width="150" height="34" rx="3" fill="#a1161b"/><text x="89" y="27" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">ZON MERAH</text><text x="89" y="40" text-anchor="middle" font-size="8" fill="#ffd9d9">RESUSITASI · KATIL R1</text>
-  <rect x="408" y="10" width="98" height="40" rx="4" fill="#111"/><text x="457" y="24" text-anchor="middle" font-size="8" fill="#8fa6ae">CODE CLOCK</text><text id="wallClock" x="457" y="43" text-anchor="middle" font-size="17" font-weight="700" fill="#e5484d" font-family="monospace">00:00</text>
-  <rect x="196" y="14" width="74" height="46" rx="2" fill="#fff" stroke="#7fb69b"/><text x="233" y="30" text-anchor="middle" font-size="8" font-weight="700" fill="#0b6b4f">CUCI TANGAN</text><text x="233" y="42" text-anchor="middle" font-size="7" fill="#27404c">7 langkah · 5 masa</text><text x="233" y="53" text-anchor="middle" font-size="7" fill="#27404c">Kami Sedia Membantu</text>
-  <rect x="300" y="18" width="82" height="30" rx="2" fill="#fff8d6" stroke="#f5a524"/><text x="341" y="31" text-anchor="middle" font-size="7.5" font-weight="700" fill="#8a5a12">SEORANG WARIS</text><text x="341" y="42" text-anchor="middle" font-size="7.5" font-weight="700" fill="#8a5a12">SAHAJA</text>
-  <rect x="440" y="96" width="62" height="74" rx="4" fill="#c0392b"/><rect x="446" y="104" width="50" height="12" fill="#e9eef0"/><rect x="446" y="122" width="50" height="12" fill="#e9eef0"/><rect x="446" y="140" width="50" height="12" fill="#e9eef0"/><text x="471" y="184" text-anchor="middle" font-size="8" font-weight="700" fill="#27404c">TROLI KECEMASAN</text>
-  <line x1="60" y1="60" x2="60" y2="180" stroke="#8fa6ae" stroke-width="3"/><rect x="50" y="62" width="20" height="30" rx="4" fill="#cfeaff" stroke="#8fa6ae"/>
-  ${person(120, 86, '#1d5fa8', 'SN Aishah')}${person(398, 86, '#6b4fbb', 'Dr Wei Jie')}${person(180, 78, '#0b7a6b', 'PPP Ravi')}
-  ${person(262, 62, '#8a5a12', '@', 'comp')}
+  <rect x="10" y="6" width="130" height="30" rx="3" fill="#a1161b"/><text x="75" y="19" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">ZON MERAH</text><text x="75" y="31" text-anchor="middle" font-size="7.5" fill="#ffd9d9">RESUSITASI · KATIL R1</text>
+  <rect x="412" y="6" width="98" height="38" rx="4" fill="#111"/><text x="461" y="19" text-anchor="middle" font-size="8" fill="#8fa6ae">CODE CLOCK</text><text id="wallClock" x="461" y="38" text-anchor="middle" font-size="17" font-weight="700" fill="#e5484d" font-family="monospace">00:00</text>
+  <rect x="150" y="6" width="70" height="24" rx="2" fill="#fff" stroke="#7fb69b"/><text x="185" y="16" text-anchor="middle" font-size="7.5" font-weight="700" fill="#0b6b4f">CUCI TANGAN</text><text x="185" y="25" text-anchor="middle" font-size="6.500" fill="#27404c">7 langkah · 5 masa</text>
+  <rect x="316" y="6" width="86" height="24" rx="2" fill="#fff8d6" stroke="#f5a524"/><text x="359" y="16" text-anchor="middle" font-size="7" font-weight="700" fill="#8a5a12">SEORANG WARIS</text><text x="359" y="25" text-anchor="middle" font-size="7" font-weight="700" fill="#8a5a12">SAHAJA</text>
+  <rect x="452" y="100" width="58" height="72" rx="4" fill="#c0392b"/><rect x="458" y="108" width="46" height="11" fill="#e9eef0"/><rect x="458" y="125" width="46" height="11" fill="#e9eef0"/><rect x="458" y="142" width="46" height="11" fill="#e9eef0"/><text x="481" y="186" text-anchor="middle" font-size="7.500" font-weight="700" fill="#27404c">TROLI KECEMASAN</text>
+  <line x1="40" y1="70" x2="40" y2="186" stroke="#8fa6ae" stroke-width="3"/><rect x="30" y="72" width="20" height="30" rx="4" fill="#cfeaff" stroke="#8fa6ae"/>
+  ${fig('SN', 92, 96)}${fig('PPP', 160, 90)}${fig('MO', 340, 92)}
+  ${fig('HO', 412, 96, { id: 'sideHO' })}${fig('PPK', 412, 96, { id: 'sidePPK' })}
+  ${fig('PPK', 256, 72, { id: 'compPPK', cls: 'comp', press: 1 })}${fig('HO', 256, 72, { id: 'compHO', cls: 'comp', press: 1 })}
   <rect x="150" y="160" width="230" height="14" rx="5" fill="#5d6d74"/><line x1="170" y1="174" x2="170" y2="205" stroke="#5d6d74" stroke-width="5"/><line x1="360" y1="174" x2="360" y2="205" stroke="#5d6d74" stroke-width="5"/><circle cx="170" cy="210" r="7" fill="#333"/><circle cx="360" cy="210" r="7" fill="#333"/>
   <circle cx="182" cy="146" r="13" fill="#c98f62"/><rect class="chest" x="198" y="134" width="124" height="26" rx="12" fill="#e9eef0"/><rect x="318" y="140" width="56" height="20" rx="9" fill="#9fc2d6"/>
   </svg>`;
