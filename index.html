@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Code Blue — Zon Merah ACLS Simulator</title>
-<meta name="claude:search" content="Code Blue is a real-time ACLS resuscitation training game set in the Red Zone of a fictional Malaysian government hospital emergency department. The player leads a code team through eight cardiac arrest and peri-arrest cases with a live ECG monitor, defibrillator, drugs and reversible causes, plus a CPR rhythm drill and an ECG recognition quiz. Dark hospital-monitor look with English and Bahasa Malaysia dialogue. Educational medical simulation, megacode trainer.">
+<meta name="claude:search" content="Code Blue is a real-time ACLS resuscitation training game set in the Red Zone of a fictional Malaysian government hospital emergency department. The player leads a code team through eight cardiac arrest and peri-arrest cases with a live ECG monitor, defibrillator, drugs and reversible causes, plus a CPR rhythm drill, an ECG recognition quiz and an illustrated guide to hospital staff uniforms. Dark hospital-monitor look with English and Bahasa Malaysia dialogue. Educational medical simulation, megacode trainer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -21,6 +21,7 @@
     <button class="mode m-red" data-go="cases"><b>Code Blue</b><span>8 live resus cases · you run the code</span></button>
     <button class="mode m-yel" data-go="cpr"><b>Latihan CPR</b><span>30:2 rhythm drill · tap to the beat</span></button>
     <button class="mode m-grn" data-go="quiz"><b>Cabaran ECG</b><span>10 strips · name the rhythm fast</span></button>
+    <button class="mode m-blu" data-go="staff"><b>Pakaian Anggota</b><span>Staff guide · who wears what</span></button>
   </div>
   <h2 class="sec">Senarai kes · Case board</h2>
   <div id="caseGrid" class="cases"></div>
@@ -115,6 +116,17 @@
     <button id="cBtn" class="pump">START</button>
     <label class="chk"><input type="checkbox" id="cMet" checked> Metronome (110/min)</label>
     <p class="best" id="cBest"></p>
+    <div class="row"><button class="btn ghost" data-go="home">Back</button></div>
+  </div>
+</section>
+
+<!-- ============ STAFF GUIDE ============ -->
+<section id="staff" class="screen">
+  <div class="card wide">
+    <div class="sign"><span class="dot"></span> PAKAIAN ANGGOTA · STAFF GUIDE</div>
+    <h2>Siapa pakai apa?</h2>
+    <p class="note">Know who is who on the floor by their uniform. Simplified illustration of the usual public-hospital dress code — colours and details can differ between hospitals.</p>
+    <div id="staffList"></div>
     <div class="row"><button class="btn ghost" data-go="home">Back</button></div>
   </div>
 </section>

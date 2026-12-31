@@ -116,6 +116,7 @@ function go(id) {
   if (id === 'home') renderHome();
   if (id === 'cpr') cprReset();
   if (id === 'quiz') quizReset();
+  if (id === 'staff') renderStaff();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
@@ -521,91 +522,137 @@ $('panel').onclick = e => {
 };
 $('quitBtn').onclick = () => { if (S) S.over = true; go('home'); };
 
-// Staff figures, drawn as soft-shaded "3D cartoon" characters. Uniforms follow the usual Malaysian
-// public-hospital dress: doctors in blue scrubs, staff nurse in white with a white tudung,
-// PPP in white shirt with epaulettes and navy trousers, PPK all white.
-const LOOK = {
-  MO:  { name: 'Anda (MO)', top: '#7aa7e0', bottom: '#6c9ad6', vneck: 1, steth: 1, hair: '#2b2a33', curly: 1, skin: '#eab088', shoe: '#f4f6f8' },
-  HO:  { name: 'Dr Wei Jie', top: '#7aa7e0', bottom: '#6c9ad6', vneck: 1, steth: 1, hair: '#17171c', skin: '#f3cfa8', specs: 1, shoe: '#f4f6f8' },
-  SN:  { name: 'SN Aishah', top: '#f9fbfc', bottom: '#f9fbfc', tudung: '#f9fbfc', long: 1, skin: '#ecb890', shoe: '#ffffff', lash: 1 },
-  PPP: { name: 'PPP Ravi', top: '#f9fbfc', bottom: '#222e4c', epaul: 1, hair: '#121212', skin: '#93603f', shoe: '#1c1c1f' },
-  PPK: { name: 'Abang Din', top: '#f9fbfc', bottom: '#eef1f2', hair: '#2e1f15', skin: '#cf9566', shoe: '#ffffff' },
+// Staff figures: flat poster-style cartoons with slim arms and legs. Uniforms are a simplified reading
+// of the usual Malaysian public-hospital dress code and can differ between hospitals.
+const SKIN = ['#f3cba4', '#e3ad82', '#bd7f55', '#8a5a3c'], WHITE = '#fbfcfd', DARK = '#26262e';
+const U = {                                                    // uniforms by jawatan
+  scrubs: { top: '#6fa3df', bottom: '#6fa3df', vneck: 1, steth: 1, shoe: '#f2f4f6' },
+  coat: shirt => ({ top: shirt, coat: 1, tie: '#2c4f9e', bottom: DARK, shoe: '#17171a' }),
+  penyeliaJ: { top: '#232a63', bottom: '#232a63', tunic: 1, long: 1, shoe: '#17171a' },
+  ketuaJ: { top: '#3f9fd6', bottom: '#3f9fd6', tunic: 1, long: 1, shoe: '#fff' },
+  kup: { top: '#27b0c4', bottom: '#27b0c4', vneck: 1, shoe: '#fff' },
+  jt: { top: WHITE, bottom: WHITE, tunic: 1, long: 1, shoe: '#fff' },
+  jtMale: { top: WHITE, bottom: '#1f2a44', epaul: 1, shoe: '#17171a' },
+  ppp: tie => ({ top: WHITE, bottom: DARK, tie, epaul: 1, shoe: '#17171a' }),
+  pppKanan: tie => ({ top: '#9fe3c4', bottom: DARK, tie, shoe: '#17171a' }),
+  ppk: { top: WHITE, bottom: WHITE, shoe: '#fff' },
 };
-const figDefs = p => `<defs>
-  <linearGradient id="${p}b" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#001" stop-opacity=".26"/></linearGradient>
-  <radialGradient id="${p}h" cx=".34" cy=".28" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#200" stop-opacity=".24"/></radialGradient>
-  <linearGradient id="${p}v" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#001" stop-opacity=".2"/></linearGradient></defs>`;
+const who = (skin, hair, extra) => Object.assign({ skin: SKIN[skin], hair }, extra);
+const mk = (...parts) => Object.assign({}, ...parts);
+const LOOK = {                                                 // the resus team
+  MO:  mk(U.scrubs, who(1, '#2b2a33'), { name: 'Anda (MO)' }),
+  HO:  mk(U.scrubs, who(0, '#17171c', { specs: 1 }), { name: 'Dr Wei Jie' }),
+  SN:  mk(U.jt, who(1, '#222', { tudung: WHITE }), { name: 'SN Aishah' }),
+  PPP: mk(U.ppp('#2c4f9e'), who(3, '#121212'), { name: 'PPP Ravi' }),
+  PPK: mk(U.ppk, who(2, '#2e1f15'), { name: 'Abang Din' }),
+};
+const F = { bob: 1, cap: 1 };                                  // woman without tudung, with nurse cap
+const STAFF = [                                                // every jawatan in the staff guide
+  ['Pegawai & profesional kesihatan bersekutu', 'Kot putih', [
+    ['Pegawai Perubatan', mk(U.coat('#8fb8ea'), who(0, '#1d1d22'))],
+    ['Pegawai Perubatan (Kecemasan)', LOOK.MO],
+    ['Pegawai Farmasi', mk(U.coat('#f6c9d6'), who(1, '#222', { tudung: '#f29bb8' }))],
+    ['Pegawai Dietetik', mk(U.coat('#f5d76e'), who(3, '#161616', { bob: 1 }))],
+    ['Pegawai Kerja Sosial', mk(U.coat('#e2574c'), who(0, '#1b1b1f', { bob: 1 }), { tie: 0 })],
+    ['Optometris', mk(U.coat('#b9a7e6'), who(1, '#2a1c14', { specs: 1 }))],
+    ['Jurupulih Fisioterapi', mk(U.coat('#9fd8c0'), who(2, '#161616'))],
+    ['Jurupulih Carakerja', mk(U.coat('#ffd3a8'), who(1, '#222', { tudung: '#7fb7e6' }))],
+    ['Jurupulih Percakapan', mk(U.coat('#cfe3f7'), who(0, '#3a2416', { bob: 1 }), { tie: 0 })],
+    ['Jurupulih Pendengaran', mk(U.coat('#d9d9de'), who(3, '#111'))],
+    ['Juruteknologi Makmal', mk(U.coat('#a9d5f5'), who(1, '#222', { tudung: '#5b6bb0' }))],
+    ['Juru X-ray', mk(U.coat('#c9e7b0'), who(2, '#1a1a1a', { specs: 1 }))]]],
+  ['Jururawat', 'Nurses', [
+    ['Penyelia Jururawat', mk(U.penyeliaJ, who(1, '#222', { tudung: WHITE }))],
+    ['Penyelia Jururawat', mk(U.penyeliaJ, who(3, '#111', F))],
+    ['Ketua Jururawat', mk(U.ketuaJ, who(1, '#222', { tudung: WHITE }))],
+    ['Ketua Jururawat', mk(U.ketuaJ, who(0, '#1b1b1f', F))],
+    ['Jururawat Terlatih KUP', mk(U.kup, who(1, '#1d1d22'))],
+    ['Jururawat Terlatih KUP', mk(U.kup, who(3, '#111', F), { tunic: 1 })],
+    ['Jururawat Terlatih', LOOK.SN],
+    ['Jururawat Terlatih', mk(U.jt, who(0, '#1b1b1f', F))],
+    ['Jururawat Terlatih (L)', mk(U.jtMale, who(1, '#1d1d22'))],
+    ['Jururawat Pergigian', mk(U.jt, who(1, '#222', { tudung: WHITE, trim: '#e8c93a' }))],
+    ['Jururawat Pergigian', mk(U.jt, who(2, '#161616', F), { trim: '#e8c93a' })],
+    ['Jururawat Masyarakat', mk(U.jt, who(0, '#222', { tudung: WHITE, trim: '#8a6fd1' }))],
+    ['Jururawat Masyarakat', mk(U.jt, who(3, '#111', F), { trim: '#8a6fd1' })]]],
+  ['Penolong Pegawai Perubatan', 'Assistant medical officers', [
+    ['Penyelia PPP', mk(U.pppKanan('#1f2a44'), who(0, '#1d1d22'))],
+    ['PPP Kanan', mk(U.pppKanan('#2c4f9e'), who(1, '#1d1d22'))],
+    ['Penolong Pegawai Perubatan', LOOK.PPP],
+    ['Penolong Pegawai Perubatan', mk(U.jt, who(1, '#222', { tudung: WHITE }), { epaul: 1 })]]],
+  ['Pembantu Perawatan Kesihatan', 'Healthcare assistants', [
+    ['PPK', LOOK.PPK],
+    ['PPK', mk(U.ppk, who(1, '#222', { tudung: WHITE }), { tunic: 1, long: 1 })],
+    ['PPK', mk(U.ppk, who(3, '#111', { bob: 1 }), { tunic: 1 })]]],
+];
 function fig(role, x, y, o) {
-  o = o || {}; const L = LOOK[role], s = L.skin, p = o.p || 'g', B = `url(#${p}b)`, H = `url(#${p}h)`, V = `url(#${p}v)`;
-  const two = (d, fill, g) => `<path d="${d}" fill="${fill}"/><path d="${d}" fill="${g}"/>`;
-  const edge = L.top === '#f9fbfc' ? 'stroke="#aab6bb" stroke-width=".7"' : '';
-  const hy = y - 3;                                          // head centre
+  o = o || {}; const L = typeof role === 'string' ? LOOK[role] : role, s = L.skin, hy = y - 4;
+  const isW = c => c === WHITE, ol = c => isW(c) ? 'stroke="#93a1a8" stroke-width=".7"' : '';
+  const line = (x1, y1, x2, y2, c, w) => (isW(c) ? `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#93a1a8" stroke-width="${w + 1.3}" stroke-linecap="round"/>` : '') + `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
   let h = `<g ${o.id ? `id="${o.id}"` : ''} class="${o.cls || ''}">`;
-  h += `<ellipse cx="${x}" cy="${y + 111}" rx="27" ry="5" fill="#000" opacity=".16"/>`;
-  // legs and shoes
-  [-15, 2].forEach(dx => { const d = `M${x + dx} ${y + 56} h13 v46 q0 4 -4 4 h-5 q-4 0 -4 -4z`; h += `<path d="${d}" fill="${L.bottom}" ${L.bottom === L.top ? edge : ''}/><path d="${d}" fill="${B}"/>`; });
-  [-9.5, 9.5].forEach(dx => { h += `<ellipse cx="${x + dx}" cy="${y + 107}" rx="10" ry="4.8" fill="${L.shoe}" stroke="#8d999f" stroke-width=".8"/><ellipse cx="${x + dx - 2}" cy="${y + 105.5}" rx="4" ry="1.500" fill="#fff" opacity=".5"/>`; });
-  // arms: hands on hips, or pressing on the chest
+  // slim legs and small shoes
+  [-7.5, 1.5].forEach(dx => { h += `<rect x="${x + dx}" y="${y + 56}" width="6" height="50" rx="2" fill="${L.bottom}" ${ol(L.bottom)}/><ellipse cx="${x + dx + 3 + (dx < 0 ? -1.5 : 1.5)}" cy="${y + 107}" rx="5.200" ry="2.600" fill="${L.shoe}" stroke="#6f7c82" stroke-width=".6"/>`; });
+  // slim arms
+  const sleeve = L.coat ? WHITE : L.top, long = L.long || L.coat;
   [-1, 1].forEach(g => {
-    const arm = o.press ? `M${x + g * 20} ${y + 24} L${x + g * 5} ${y + 78}` : `M${x + g * 21} ${y + 24} L${x + g * 32} ${y + 41} L${x + g * 21} ${y + 54}`;
-    const slv = o.press ? `M${x + g * 20} ${y + 24} L${x + g * 16} ${y + 40}` : `M${x + g * 21} ${y + 24} L${x + g * 28} ${y + 35}`;
-    h += `<path d="${arm}" fill="none" stroke="${L.long ? L.top : s}" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`;
-    if (g > 0) h += `<path d="${arm}" fill="none" stroke="#001" stroke-opacity=".14" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`;
-    if (L.long) { if (!o.press) h += `<circle cx="${x + g * 21}" cy="${y + 54}" r="5.2" fill="${s}"/>`; }
-    else h += `<path d="${slv}" fill="none" stroke="${L.top}" stroke-width="13" stroke-linecap="round"/>` + (g > 0 ? `<path d="${slv}" fill="none" stroke="#001" stroke-opacity=".16" stroke-width="13" stroke-linecap="round"/>` : '');
+    const x1 = x + g * 14, y1 = y + 19, x2 = o.press ? x + g * 3 : x + g * 19, y2 = o.press ? y + 76 : y + 57, f = long ? 0.88 : 0.36;
+    h += line(x1, y1, x2, y2, s, 4.4) + line(x1, y1, x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, sleeve, 6.2) + `<circle cx="${x2}" cy="${y2}" r="3" fill="${s}"/>`;
   });
   // torso
-  const T = `M${x - 21} ${y + 63} v-33 q0 -15 14 -15 h14 q14 0 14 15 v33 q-21 5 -42 0z`;
-  h += `<path d="${T}" fill="${L.top}" ${edge}/><path d="${T}" fill="${B}"/><path d="${T}" fill="${V}"/>`;
-  h += `<rect x="${x - 5.5}" y="${y + 7}" width="11" height="11" rx="4" fill="${s}"/><rect x="${x - 5.5}" y="${y + 7}" width="11" height="11" rx="4" fill="#200" opacity=".14"/>`;
-  if (L.vneck) h += `<path d="M${x - 9} ${y + 15} l9 13 l9 -13 z" fill="${s}"/><path d="M${x - 9} ${y + 15} l9 13 l9 -13" fill="none" stroke="#4f7fbd" stroke-width="1.6" stroke-linejoin="round"/>`
-    + `<rect x="${x + 6}" y="${y + 33}" width="9" height="8" rx="1.500" fill="none" stroke="#4f7fbd" stroke-width=".9"/><path d="M${x - 16} ${y + 50} h11 M${x + 5} ${y + 50} h11" stroke="#4f7fbd" stroke-width=".9"/>`;
-  else h += `<path d="M${x} ${y + 20} v42" stroke="#c2ccd1" stroke-width="1"/><path d="M${x - 9} ${y + 15} l9 8 l9 -8" fill="none" stroke="#aab6bb" stroke-width="1.6" stroke-linejoin="round"/>`
-    + `<rect x="${x + 7}" y="${y + 28}" width="8" height="4.500" rx="1" fill="#222e4c"/>`;
-  if (L.epaul) h += `<rect x="${x - 21}" y="${y + 15}" width="12" height="4.500" rx="1.500" fill="#222e4c"/><rect x="${x + 9}" y="${y + 15}" width="12" height="4.500" rx="1.500" fill="#222e4c"/>`;
-  if (L.steth) h += `<path d="M${x - 9} ${y + 16} q-5 24 9 27 q14 -3 9 -27" fill="none" stroke="#22252b" stroke-width="2.4" stroke-linecap="round"/><circle cx="${x + 10}" cy="${y + 44}" r="3.800" fill="#d5dce1" stroke="#22252b" stroke-width="1.2"/><circle cx="${x + 9}" cy="${y + 43}" r="1.2" fill="#fff"/>`;
+  const bot = y + (L.tunic ? 68 : 60), T = b => `M${x - 14} ${b} L${x - 15.5} ${y + 22} q0 -7 7 -7 h17 q7 0 7 7 L${x + 14} ${b} z`;
+  h += `<rect x="${x - 4}" y="${y + 6}" width="8" height="11" rx="3" fill="${s}"/>`;
+  h += `<path d="${T(bot)}" fill="${L.top}" ${ol(L.top)}/>`;
+  if (L.vneck) h += `<path d="M${x - 7} ${y + 15} l7 10 l7 -10 z" fill="${s}"/><rect x="${x + 4}" y="${y + 30}" width="7" height="6" rx="1" fill="none" stroke="#0003" stroke-width=".8"/>`;
+  else if (!L.tudung || L.coat) h += `<path d="M${x - 6} ${y + 15} l6 6 l6 -6" fill="#fff" stroke="#0003" stroke-width=".8"/>`;
+  if (L.tie) h += `<path d="M${x - 2} ${y + 20} h4 l1.800 17 l-3.800 5 l-3.800 -5z" fill="${L.tie}"/>`;
+  else if (!L.vneck && !L.coat) h += `<path d="M${x} ${y + 22} v${bot - y - 24}" stroke="#0002" stroke-width=".8"/>`;
+  if (L.coat) {
+    const side = g => `M${x + g * 15.5} ${y + 74} V${y + 22} q0 -7 ${-g * 7} -7 h${-g * 3.500} L${x + g * 3} ${y + 40} V${y + 74} z`;
+    h += `<path d="${side(-1)}" fill="${WHITE}" ${ol(WHITE)}/><path d="${side(1)}" fill="${WHITE}" ${ol(WHITE)}/><path d="M${x - 5} ${y + 15} l-5 9 l6 6 M${x + 5} ${y + 15} l5 9 l-6 6" fill="none" stroke="#93a1a8" stroke-width=".8"/>`;
+  }
+  if (L.epaul) h += `<rect x="${x - 15}" y="${y + 15}" width="8" height="3.200" rx="1" fill="#1f2a44"/><rect x="${x + 7}" y="${y + 15}" width="8" height="3.200" rx="1" fill="#1f2a44"/>`;
+  if (!L.vneck) h += `<rect x="${x + 5.5}" y="${y + 27}" width="6" height="3.600" rx=".8" fill="#1f2a44"/><rect x="${x + 6.5}" y="${y + 31}" width="4" height="5" rx=".6" fill="#fff" stroke="#93a1a8" stroke-width=".5"/>`;
+  if (L.steth) h += `<path d="M${x - 7} ${y + 16} q-4 20 7 23 q11 -3 7 -23" fill="none" stroke="#22252b" stroke-width="1.800" stroke-linecap="round"/><circle cx="${x + 8}" cy="${y + 40}" r="2.800" fill="#d5dce1" stroke="#22252b"/>`;
   // head
   if (L.tudung) {
-    const d = `M${x - 21} ${hy + 1} q0 -24 21 -24 q21 0 21 24 q0 17 8 27 q-29 8 -58 0 q8 -10 8 -27z`;
-    h += `<path d="${d}" fill="${L.tudung}" ${edge}/><path d="${d}" fill="${H}"/><ellipse cx="${x}" cy="${hy + 1}" rx="13" ry="14" fill="${s}"/><ellipse cx="${x}" cy="${hy + 1}" rx="13" ry="14" fill="${H}"/>`;
+    h += `<path d="M${x - 16} ${hy + 1} q0 -19 16 -19 q16 0 16 19 q0 13 7 21 q-23 7 -46 0 q7 -8 7 -21z" fill="${L.tudung}" ${ol(L.tudung)}/>`;
+    if (L.trim) h += `<ellipse cx="${x}" cy="${hy + 0.5}" rx="11.300" ry="12.300" fill="${L.trim}"/>`;
+    h += `<ellipse cx="${x}" cy="${hy + 1}" rx="9.800" ry="10.800" fill="${s}"/>`;
   } else {
-    h += `<circle cx="${x - 17}" cy="${hy + 2}" r="4" fill="${s}"/><circle cx="${x + 17}" cy="${hy + 2}" r="4" fill="${s}"/><circle cx="${x + 17}" cy="${hy + 2}" r="4" fill="#200" opacity=".15"/>`;
-    h += `<circle cx="${x}" cy="${hy}" r="17" fill="${s}"/><circle cx="${x}" cy="${hy}" r="17" fill="${H}"/>`;
-    if (L.curly) h += [[-13, -10, 7], [-6, -16, 8], [5, -17, 8], [13, -10, 7], [0, -12, 8], [-16, -3, 4.500], [16, -3, 4.5]].map(c => `<circle cx="${x + c[0]}" cy="${hy + c[1]}" r="${c[2]}" fill="${L.hair}"/>`).join('') + `<circle cx="${x - 5}" cy="${hy - 19}" r="3" fill="#fff" opacity=".18"/>`;
-    else h += `<path d="M${x - 17.5} ${hy - 1} q-4 -23 17.500 -23 q21.500 0 17.500 23 q-3 -10 -9 -11 q-9 3 -19 0 q-5 2 -7 11z" fill="${L.hair}"/><path d="M${x - 9} ${hy - 19} q8 -4 15 -1" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2.500" stroke-linecap="round"/>`;
+    if (L.bob) h += `<path d="M${x - 14} ${hy + 14} q-4 -32 14 -32 q18 0 14 32 q-14 4 -28 0z" fill="${L.hair}"/>`;
+    h += `<circle cx="${x - 12}" cy="${hy + 2}" r="2.600" fill="${s}"/><circle cx="${x + 12}" cy="${hy + 2}" r="2.600" fill="${s}"/><circle cx="${x}" cy="${hy}" r="12.500" fill="${s}"/>`;
+    h += L.bob ? `<path d="M${x - 13} ${hy + 1} q-2 -15 13 -15 q15 0 13 15 q-3 -8 -10 -9 q-9 0 -16 9z" fill="${L.hair}"/>`
+      : `<path d="M${x - 13} ${hy - 1} q-3 -17 13 -17 q16 0 13 17 q-2 -7 -6 -8 q-8 2 -15 0 q-3 2 -5 8z" fill="${L.hair}"/>`;
+    if (L.cap) h += `<path d="M${x - 9} ${hy - 12} l2 -7 h14 l2 7z" fill="#fff" stroke="#93a1a8" stroke-width=".7"/>` + (L.trim ? `<path d="M${x - 8.3} ${hy - 14.500} h16.600" stroke="${L.trim}" stroke-width="2"/>` : '');
   }
-  const ey = hy + 1;
-  [-6.2, 6.2].forEach(dx => {
-    h += `<ellipse cx="${x + dx}" cy="${ey}" rx="4.300" ry="5" fill="#fff"/><circle cx="${x + dx + 0.4}" cy="${ey + 0.6}" r="2.800" fill="#5a3a24"/><circle cx="${x + dx + 0.4}" cy="${ey + 0.6}" r="1.500" fill="#111"/><circle cx="${x + dx - 0.7}" cy="${ey - 0.800}" r="1" fill="#fff"/>`;
-    h += `<path d="M${x + dx - 4.5} ${ey - 7.500} q4.500 -2.500 9 0" fill="none" stroke="${L.hair || '#3a2a20'}" stroke-width="1.700" stroke-linecap="round"/>`;
-    if (L.lash) h += `<path d="M${x + dx + (dx < 0 ? -4.300 : 4.3)} ${ey - 1} l${dx < 0 ? -2.200 : 2.2} -1.800" stroke="#222" stroke-width="1" stroke-linecap="round"/>`;
-    h += `<circle cx="${x + dx * 1.55}" cy="${ey + 7}" r="3" fill="#ff7a7a" opacity=".28"/>`;
-  });
-  h += `<ellipse cx="${x}" cy="${ey + 4.500}" rx="2.200" ry="1.600" fill="#200" opacity=".18"/><path d="M${x - 5} ${ey + 8} q5 4.500 10 0" fill="#fff" stroke="#7a3b2e" stroke-width="1.200" stroke-linejoin="round"/>`;
-  if (L.specs) h += `<g fill="none" stroke="#1b1b1f" stroke-width="1.3"><circle cx="${x - 6.2}" cy="${ey}" r="6"/><circle cx="${x + 6.2}" cy="${ey}" r="6"/><path d="M${x - 0.5} ${ey - 1} h1"/></g>`;
-  if (!o.noLabel) { const w = L.name.length * 5.2 + 10; h += `<rect x="${x - w / 2}" y="${y - 41}" width="${w}" height="12" rx="6" fill="#142027" opacity=".88"/><text x="${x}" y="${y - 32}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${L.name}</text>`; }
+  h += `<circle cx="${x - 4.2}" cy="${hy + 1.5}" r="1.400" fill="#1a1a1a"/><circle cx="${x + 4.2}" cy="${hy + 1.5}" r="1.400" fill="#1a1a1a"/><path d="M${x - 3.2} ${hy + 6} q3.200 2.600 6.400 0" fill="none" stroke="#7a3b2e" stroke-width="1.100" stroke-linecap="round"/>`;
+  if (L.specs) h += `<g fill="none" stroke="#1b1b1f" stroke-width=".9"><circle cx="${x - 4.2}" cy="${hy + 1.5}" r="3.400"/><circle cx="${x + 4.2}" cy="${hy + 1.5}" r="3.400"/></g>`;
+  if (L.name && !o.noLabel) { const w = L.name.length * 5.2 + 10; h += `<rect x="${x - w / 2}" y="${y - 38}" width="${w}" height="12" rx="6" fill="#142027" opacity=".88"/><text x="${x}" y="${y - 29}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${L.name}</text>`; }
   return h + '</g>';
 }
 function teamSVG() {
-  const roles = [['MO', 'Medical Officer'], ['HO', 'House Officer'], ['SN', 'Jururawat'], ['PPP', 'Pen. Peg. Perubatan'], ['PPK', 'Pemb. Perawatan']];
-  return `<svg viewBox="0 0 500 180" role="img" aria-label="Your team">${figDefs('t')}${roles.map((r, i) => fig(r[0], 50 + i * 100, 52, { p: 't' }) + `<text x="${50 + i * 100}" y="176" text-anchor="middle" font-size="9" fill="#27404c">${r[1]}</text>`).join('')}</svg>`;
+  const roles = [['MO', 'Pegawai Perubatan'], ['HO', 'Pegawai Perubatan Siswazah'], ['SN', 'Jururawat Terlatih'], ['PPP', 'Pen. Peg. Perubatan'], ['PPK', 'Pemb. Perawatan Kesihatan']];
+  return `<svg viewBox="0 0 500 180" role="img" aria-label="Your team">${roles.map((r, i) => fig(r[0], 50 + i * 100, 50) + `<text x="${50 + i * 100}" y="174" text-anchor="middle" font-size="8" fill="#27404c">${r[1]}</text>`).join('')}</svg>`;
+}
+function renderStaff() {
+  $('staffList').innerHTML = STAFF.map(g => `<h3>${g[0]} <small>· ${g[1]}</small></h3><div class="sgrid">${g[2].map(m =>
+    `<figure><svg viewBox="0 0 70 118" role="img" aria-label="${m[0]}">${fig(m[1], 35, 24, { noLabel: 1 })}</svg><figcaption>${m[0]}</figcaption></figure>`).join('')}</div>`).join('');
 }
 function sceneSVG() {
-  return `<svg viewBox="0 0 520 230" role="img" aria-label="Resuscitation bay">${figDefs('g')}
-  <rect width="520" height="150" fill="#dfe9dc"/><rect y="150" width="520" height="80" fill="#b9c6bd"/><rect y="118" width="520" height="8" fill="#7fb69b"/>
-  <g stroke="#a9b7ad" stroke-width="1">${[0, 65, 130, 195, 260, 325, 390, 455].map(x => `<line x1="${x}" y1="150" x2="${x - 30}" y2="230"/>`).join('')}</g>
+  return `<svg viewBox="0 0 520 230" role="img" aria-label="Resuscitation bay">
+  <rect width="520" height="150" fill="#f3e6c8"/><rect y="150" width="520" height="80" fill="#cdbf9c"/><rect y="118" width="520" height="8" fill="#7fb69b"/>
+  <g stroke="#bcae8b" stroke-width="1">${[0, 65, 130, 195, 260, 325, 390, 455].map(x => `<line x1="${x}" y1="150" x2="${x - 30}" y2="230"/>`).join('')}</g>
   <rect x="10" y="6" width="130" height="30" rx="3" fill="#a1161b"/><text x="75" y="19" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">ZON MERAH</text><text x="75" y="31" text-anchor="middle" font-size="7.5" fill="#ffd9d9">RESUSITASI · KATIL R1</text>
   <rect x="412" y="6" width="98" height="38" rx="4" fill="#111"/><text x="461" y="19" text-anchor="middle" font-size="8" fill="#8fa6ae">CODE CLOCK</text><text id="wallClock" x="461" y="38" text-anchor="middle" font-size="17" font-weight="700" fill="#e5484d" font-family="monospace">00:00</text>
   <rect x="150" y="6" width="70" height="24" rx="2" fill="#fff" stroke="#7fb69b"/><text x="185" y="16" text-anchor="middle" font-size="7.5" font-weight="700" fill="#0b6b4f">CUCI TANGAN</text><text x="185" y="25" text-anchor="middle" font-size="6.500" fill="#27404c">7 langkah · 5 masa</text>
   <rect x="316" y="6" width="86" height="24" rx="2" fill="#fff8d6" stroke="#f5a524"/><text x="359" y="16" text-anchor="middle" font-size="7" font-weight="700" fill="#8a5a12">SEORANG WARIS</text><text x="359" y="25" text-anchor="middle" font-size="7" font-weight="700" fill="#8a5a12">SAHAJA</text>
-  <rect x="452" y="100" width="58" height="72" rx="4" fill="#c0392b"/><rect x="452" y="100" width="58" height="72" rx="4" fill="url(#gb)"/><rect x="458" y="108" width="46" height="11" fill="#e9eef0"/><rect x="458" y="125" width="46" height="11" fill="#e9eef0"/><rect x="458" y="142" width="46" height="11" fill="#e9eef0"/><text x="481" y="186" text-anchor="middle" font-size="7.500" font-weight="700" fill="#27404c">TROLI KECEMASAN</text>
+  <rect x="452" y="100" width="58" height="72" rx="4" fill="#c0392b"/><rect x="458" y="108" width="46" height="11" fill="#e9eef0"/><rect x="458" y="125" width="46" height="11" fill="#e9eef0"/><rect x="458" y="142" width="46" height="11" fill="#e9eef0"/><text x="481" y="186" text-anchor="middle" font-size="7.500" font-weight="700" fill="#27404c">TROLI KECEMASAN</text>
   <line x1="40" y1="70" x2="40" y2="186" stroke="#8fa6ae" stroke-width="3"/><rect x="30" y="72" width="20" height="30" rx="4" fill="#cfeaff" stroke="#8fa6ae"/>
-  ${fig('SN', 92, 98)}${fig('PPP', 160, 94)}${fig('MO', 340, 96)}
+  ${fig('SN', 92, 98)}${fig('PPP', 158, 94)}${fig('MO', 340, 96)}
   ${fig('HO', 412, 98, { id: 'sideHO' })}${fig('PPK', 412, 98, { id: 'sidePPK' })}
   ${fig('PPK', 256, 74, { id: 'compPPK', cls: 'comp', press: 1 })}${fig('HO', 256, 74, { id: 'compHO', cls: 'comp', press: 1 })}
-  <ellipse cx="265" cy="212" rx="120" ry="7" fill="#000" opacity=".14"/>
-  <rect x="150" y="160" width="230" height="14" rx="5" fill="#5d6d74"/><rect x="150" y="160" width="230" height="14" rx="5" fill="url(#gv)"/><line x1="170" y1="174" x2="170" y2="205" stroke="#5d6d74" stroke-width="5"/><line x1="360" y1="174" x2="360" y2="205" stroke="#5d6d74" stroke-width="5"/><circle cx="170" cy="210" r="7" fill="#333"/><circle cx="360" cy="210" r="7" fill="#333"/>
-  <circle cx="182" cy="146" r="13" fill="#c98f62"/><circle cx="182" cy="146" r="13" fill="url(#gh)"/><rect class="chest" x="198" y="134" width="124" height="26" rx="12" fill="#e9eef0"/><rect class="chest" x="198" y="134" width="124" height="26" rx="12" fill="url(#gv)"/><rect x="318" y="140" width="56" height="20" rx="9" fill="#9fc2d6"/><rect x="318" y="140" width="56" height="20" rx="9" fill="url(#gv)"/>
+  <rect x="150" y="160" width="230" height="14" rx="5" fill="#5d6d74"/><line x1="170" y1="174" x2="170" y2="205" stroke="#5d6d74" stroke-width="5"/><line x1="360" y1="174" x2="360" y2="205" stroke="#5d6d74" stroke-width="5"/><circle cx="170" cy="210" r="7" fill="#333"/><circle cx="360" cy="210" r="7" fill="#333"/>
+  <circle cx="184" cy="147" r="12" fill="#c98f62"/><rect class="chest" x="198" y="136" width="124" height="24" rx="11" fill="#e9eef0" stroke="#93a1a8" stroke-width=".7"/><rect x="318" y="141" width="56" height="19" rx="9" fill="#9fc2d6"/>
   </svg>`;
 }
 
