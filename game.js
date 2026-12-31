@@ -117,6 +117,7 @@ function go(id) {
   if (id === 'cpr') cprReset();
   if (id === 'quiz') quizReset();
   if (id === 'staff') renderStaff();
+  if (id === 'mci') mciReset();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;
@@ -127,7 +128,7 @@ $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = 'Sound
 
 function renderHome() {
   const total = CASES.reduce((a, c) => a + (save.stars[c.id] || 0), 0);
-  const rank = total >= 22 ? 'Pakar Kecemasan' : total >= 14 ? 'Registrar' : total >= 6 ? 'Medical Officer' : 'Houseman';
+  const f = total / (CASES.length * 3), rank = f >= 0.9 ? 'Pakar Kecemasan' : f >= 0.55 ? 'Registrar' : f >= 0.25 ? 'Medical Officer' : 'Houseman';
   $('rank').textContent = `Pangkat: ${rank} · ${total}/${CASES.length * 3} ★`;
   $('caseGrid').innerHTML = CASES.map((c, i) => {
     const st = save.stars[c.id] || 0;
@@ -137,30 +138,33 @@ function renderHome() {
 $('caseGrid').onclick = e => { const b = e.target.closest('[data-case]'); if (b) openBrief(+b.dataset.case); };
 let briefIdx = 0;
 function openBrief(i) { briefIdx = i; const c = CASES[i]; $('bTitle').textContent = `Kes ${i + 1}: ${c.title}`; $('bText').textContent = c.brief; $('bTeam').innerHTML = teamSVG(); go('brief'); }
-$('startCase').onclick = () => startCase(briefIdx);
+$('startCase').onclick = () => startCase(briefIdx, $('crowdChk').checked);
 
 /* ============================================================
    SIMULATION
    ============================================================ */
 let S = null;
-const SHOCKABLE = r => r === 'vf' || r === 'pvt';
+const SHOCKABLE = r => r === 'vf' || r === 'pvt' || r === 'tdp';
 const stage = () => S.c.stages[S.si];
 const arrest = () => !S.pulse;
 
-function startCase(i) {
+function startCase(i, crowd) {
   S = {
     ci: i, c: CASES[i], t: 0, score: 0, ledger: [], errors: 0, si: 0, st: null, pulse: false, ecg: 'sinus', hr: 0, bp: null,
     mon: false, iv: false, bvm: false, ett: false, cpr: false, work: 0, compIdx: 0, perf: 100, arrestT: 0, cprT: 0, off: 0, cycle: 0,
-    shocks: 0, adr: 0, adrT: -1e9, amio: 0, atro: 0, sedated: false, causeFixed: false,
+    shocks: 0, adr: 0, adrT: -1e9, amio: 0, atro: 0, mg: 0, combo: 0, maxCombo: 0, crowd: !!crowd, evOK: 0, sedated: false, causeFixed: false,
     d: { mode: 'defib', J: 200, charged: false, clear: 0, ma: 0, pacing: false }, capture: false,
     rosc: false, roscT: 0, over: false, busy: {}, done: {}, evi: 0, prompts: [], tab: 'assess', flags: {}, fx: null,
   };
-  $('gTitle').textContent = `Kes ${i + 1}: ${S.c.title} — ${S.c.sub}`;
+  S.events = S.c.events.slice();
+  if (crowd) { shuffle(CROWD_EVENTS.slice()).slice(0, 2).forEach((e, k) => S.events.push(Object.assign({ t: 35 + k * 150 }, e))); S.events.sort((a, b) => a.t - b.t); }
+  $('gTitle').textContent = `Kes ${i + 1}: ${S.c.title}${crowd ? ' · SYIF SESAK' : ''} — ${S.c.sub}`;
   $('log').innerHTML = ''; $('prompt').innerHTML = '';
   $('scene').innerHTML = sceneSVG();
   gotoStage(0, true);
   say('SN', S.pulse ? 'Doktor! Patient baru masuk Zon Merah. Vital signs tak cantik.' : 'Doktor! Patient collapse — tak respond, tak bernafas!', 'bad');
   say('SYS', 'You are the team leader. Start with the Assess and CPR tabs.');
+  if (crowd) say('SN', 'Jabatan sesak teruk hari ni, doktor — 185% kapasiti. Semua orang stretched, benda jadi lambat sikit.', 'info');
   go('game'); renderTabs(); renderPanel(); refresh();
 }
 
@@ -191,7 +195,8 @@ function say(who, text, cls) {
   const L = $('log'); L.appendChild(p); L.scrollTop = L.scrollHeight;
 }
 function pt(n, msg) {
-  S.score += n; if (n < 0) S.errors++;
+  if (n < 0) { S.errors++; S.combo = 0; } else if (n > 0) { S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo); if (S.combo >= 3) n += Math.min(S.combo, 10) * 2; }
+  S.score += n;
   S.ledger.push({ t: S.t, n, msg });
   if (n < 0) { say('SYS', `✗ ${msg} (${n})`, 'bad'); tone(160, 0.25, 'sawtooth', 0.05); }
   else if (n > 0) say('SYS', `✓ ${msg} (+${n})`, 'good');
@@ -211,6 +216,7 @@ $('prompt').onclick = e => {
 /* ---------- timed team tasks ---------- */
 function task(id, ms, fn) {
   if (S.busy[id]) return;
+  if (S.crowd) ms *= 1.4;
   const me = S; S.busy[id] = { t0: performance.now(), ms };
   setTimeout(() => { if (S !== me || me.over) return; delete me.busy[id]; fn(); renderPanel(); }, ms);
   renderPanel();
@@ -236,8 +242,8 @@ const A = {
         if (!S.mon) return say('SN', 'Monitor belum pasang — we cannot see the rhythm.', 'info');
         if (!S.st.idDone) {
           S.st.idDone = true; const want = stage().r, me = S;
-          const opt = (k, l) => ({ l, cb() { if (k === want) pt(50, 'Rhythm identified: ' + l); else pt(-30, `Wrong rhythm call — this is ${{ vf: 'VF', pvt: 'pulseless VT', pea: 'PEA', asys: 'asystole' }[want]}`); } });
-          ask('No pulse. Look at the monitor — what is the rhythm?', [opt('vf', 'Ventricular fibrillation'), opt('pvt', 'Pulseless VT'), opt('pea', 'PEA'), opt('asys', 'Asystole')], 10000, () => { if (S === me) pt(-20, 'No rhythm call made'); });
+          const opt = (k, l) => ({ l, cb() { if (k === want) pt(50, 'Rhythm identified: ' + l); else pt(-30, `Wrong rhythm call — this is ${{ vf: 'VF', pvt: 'pulseless VT', pea: 'PEA', asys: 'asystole', tdp: 'torsades de pointes' }[want]}`); } });
+          ask('No pulse. Look at the monitor — what is the rhythm?', [opt('vf', 'Ventricular fibrillation'), opt('pvt', 'Pulseless VT'), opt('tdp', 'Torsades (polymorphic VT)'), opt('pea', 'PEA'), opt('asys', 'Asystole')], 10000, () => { if (S === me) pt(-20, 'No rhythm call made'); });
         }
       }
     });
@@ -257,7 +263,7 @@ const A = {
     S.work = 0; S.compIdx ^= 1; say(S.compIdx ? 'HO' : 'PPK', 'Tukar! Saya ambil alih compressions.');
   },
   bvm() { S.bvm = true; pt(20, 'Bag-valve-mask with 15 L/min oxygen'); say('PPP', arrest() ? 'Bagging, 30:2 dengan compressions.' : 'High-flow oxygen on.'); },
-  ett() { if (S.pulse && !S.rosc) { return pt(-30, 'Intubating an awake patient — not needed now'); } task('ett', 4000, () => { S.ett = true; S.bvm = true; pt(25, 'Intubated, capnography confirmed'); say('PPP', 'Tube masuk, 22 cm. EtCO₂ waveform ada.'); }); },
+  ett() { if (S.pulse && !S.rosc) { return pt(-30, 'Intubating an awake patient — not needed now'); } task('ett', 4000, () => { if (S.ett) return; S.ett = true; S.bvm = true; pt(25, 'Intubated, capnography confirmed'); if (S.c.cause === 'hypoxia' && !S.causeFixed) { S.causeFixed = true; pt(120, 'Airway secured, 100% oxygen — Hypoxia treated'); } say('PPP', 'Tube masuk, 22 cm. EtCO₂ waveform ada.'); }); },
   iv() { task('iv', 3000, () => { S.iv = true; pt(20, 'IV access secured'); say('SN', 'Branula 18G masuk, right antecubital. Flush okay.'); }); },
   hx() { info('hx', 2000, 'Waris', S.c.hx); },
   exam() { info('exam', 2500, 'HO', 'Examination: ' + S.c.exam); },
@@ -277,10 +283,10 @@ const A = {
     const d = S.d, st = stage();
     if (!d.charged) return say('PPP', 'Belum charge, doktor.', 'info');
     const safe = performance.now() - d.clear < 7000;
-    if (S.pulse === false && d.mode === 'sync' && st.r === 'vf') { say('PPP', 'SYNC on — machine cari R wave, tak jumpa. No shock delivered!', 'bad'); return pt(-30, 'SYNC left on in VF: shock blocked'); }
+    if (S.pulse === false && d.mode === 'sync' && (st.r === 'vf' || st.r === 'tdp')) { say('PPP', 'SYNC on — machine cari R wave, tak jumpa. No shock delivered!', 'bad'); return pt(-30, 'SYNC left on in a pulseless chaotic rhythm: shock blocked'); }
     d.charged = false; d.clear = 0; S.cpr = false;
     tone(90, 0.35, 'square', 0.12, 40); $('scene').classList.remove('flash'); void $('scene').offsetWidth; $('scene').classList.add('flash');
-    if (!safe) { pt(-150, 'Shock without "CLEAR" — a team member was touching the trolley'); say('HO', 'ADOI!! Doktor, saya pegang katil lagi!', 'bad'); }
+    if (!safe) { S.flags.unsafe = true; pt(-150, 'Shock without "CLEAR" — a team member was touching the trolley'); say('HO', 'ADOI!! Doktor, saya pegang katil lagi!', 'bad'); }
     S.flags.postShock = true; S.cycle = 0;
     if (S.rosc) return pt(-150, 'Shocked a patient who already had ROSC — check the pulse first');
     if (!S.pulse) {
@@ -323,7 +329,9 @@ const A = {
   }); },
   amio() { drug('amio', () => {
     const st = stage();
-    if (S.pulse && !S.rosc) return pt(st.r === 'vt' ? -20 : -40, st.r === 'vt' ? 'Amiodarone delays cardioversion in unstable VT' : 'Amiodarone is not indicated here');
+    const fastU = st.r === 'vt' || st.r === 'af';
+    if (S.pulse && !S.rosc) return pt(fastU ? -20 : -40, fastU ? 'Amiodarone delays cardioversion in an unstable tachycardia' : 'Amiodarone is not indicated here');
+    if (st.r === 'tdp' && !S.rosc) return pt(-40, 'Amiodarone prolongs the QT — avoid in torsades');
     if (!SHOCKABLE(st.r)) return pt(-40, 'Amiodarone in a non-shockable rhythm');
     if (S.amio >= 2) return say('SN', 'Dah dua dose amiodarone, doktor. Max.', 'info');
     if (S.shocks < 3) pt(-10, 'Amiodarone before the 3rd shock (early)'); else pt(60, `Amiodarone ${S.amio ? 150 : 300} mg IV`);
@@ -341,6 +349,12 @@ const A = {
     const st = stage(); if (st.fix !== 'adenosine') return pt(-10, 'Vagal manoeuvre has no role here');
     task('vagal', 2500, () => { if (!S.st.vagal) pt(40, 'Modified Valsalva manoeuvre attempted'); S.st.vagal = true; say('HO', 'Blow dalam syringe 15 saat, baring, angkat kaki… still 190, boss. Tak convert.'); });
   },
+  mg() { drug('mg', () => {
+    const st = stage();
+    if (st.r !== 'tdp' || S.rosc) return pt(-20, 'Magnesium has no indication here');
+    S.mg++; if (S.mg === 1) pt(80, 'Magnesium sulphate 2 g IV for torsades'); say('SN', 'Magnesium 2 g given, doktor.');
+  }); },
+  oxy() { if (S.ett) return say('PPP', 'Tube dah masuk, 100% oxygen running.', 'info'); A.ett(); },
   sedate() { drug('sedate', () => {
     if (!S.pulse || S.rosc) return pt(-20, 'Sedation is not needed during cardiac arrest');
     const st = stage(), useful = st.fix === 'cardiovert' || st.fix === 'pace';
@@ -384,7 +398,7 @@ function drug(id, fn) {
 function adenosine(dose) { drug('aden' + dose, () => {
   const st = stage();
   if (!S.pulse || S.rosc) return pt(-40, 'Adenosine is not used in cardiac arrest');
-  if (st.r !== 'svt') return pt(-60, `Adenosine in ${st.r === 'vt' ? 'unstable VT' : 'heart block'} — dangerous`);
+  if (st.r !== 'svt') return pt(-60, `Adenosine in ${{ vt: 'unstable VT', af: 'atrial fibrillation', chb: 'heart block' }[st.r] || 'this rhythm'} — not indicated`);
   if (st.fix !== 'adenosine') { pt(-20, 'Unstable SVT: cardioversion should not be delayed for adenosine'); return say('SN', 'No change, doktor. BP masih rendah.'); }
   S.fx = { ecg: 'asys', until: performance.now() + 2400 };
   if (dose === 6) {
@@ -405,7 +419,7 @@ function cause(id, target, label, wrong, needIV) {
     else { pt(wrong, label + ' — no indication found'); }
   });
 }
-function met(n) { return (n.shocks || 0) <= S.st.shocks && (n.adr || 0) <= S.adr && (!n.cause || S.causeFixed) && (n.cpr || 0) <= S.st.cpr; }
+function met(n) { return (n.mg || 0) <= S.mg && (n.shocks || 0) <= S.st.shocks && (n.adr || 0) <= S.adr && (!n.cause || S.causeFixed) && (n.cpr || 0) <= S.st.cpr; }
 
 /* ---------- tick ---------- */
 function tick(dtReal) {
@@ -442,10 +456,10 @@ function tick(dtReal) {
     if (el > st.limit) gotoStage(st.failTo);
   }
   // scripted interruptions
-  const ev = S.c.events[S.evi];
+  const ev = S.events[S.evi];
   if (ev && S.t >= ev.t && !S.prompts.length) {
     S.evi++; const me = S;
-    ask(ev.text, ev.choices.map(c => ({ l: c.l, cb() { pt(c.ok ? 40 : -30, c.fb); } })), 14000, () => { if (S === me) pt(-15, 'Team question left unanswered'); });
+    ask(ev.text, shuffle(ev.choices.map(c => ({ l: c.l, cb() { if (c.ok) S.evOK++; pt(c.ok ? 40 : -30, c.fb); } }))), 14000, () => { if (S === me) pt(-15, 'Team question left unanswered'); });
   }
   const p = S.prompts[0];
   if (p && p.t0) {
@@ -470,7 +484,8 @@ function co2() { return S.pulse ? (S.rosc ? 46 : 36) : S.cpr ? Math.round(8 + 11
 let lastRefresh = 0;
 function refresh() {
   const now = performance.now(); if (now - lastRefresh < 120) return; lastRefresh = now;
-  $('gClock').textContent = mmss(S.t); $('gScore').textContent = S.score;
+  $('gClock').textContent = mmss(S.t); $('gScore').textContent = S.score; $('gCombo').textContent = '×' + S.combo; $('gCombo').style.color = S.combo >= 3 ? 'var(--amber)' : '';
+  const cr = $('crowd'); if (cr) cr.style.display = S.crowd ? '' : 'none';
   $('noSig').style.display = S.mon ? 'none' : 'grid';
   const m = S.mon, vf = !ORGANISED(S.ecg);
   $('vHR').textContent = !m ? '--' : S.cpr ? 'CPR' : S.d.pacing && S.capture ? 70 : vf ? '---' : S.hr;
@@ -511,8 +526,8 @@ function renderPanel() {
     h += '</div>';
   }
   if (S.tab === 'drugs') h = btn('adr', 'Adrenaline 1 mg', 'IV bolus · 1:10,000') + btn('amio', 'Amiodarone', S.amio ? '150 mg IV' : '300 mg IV') + btn('atro', 'Atropine 1 mg', 'IV bolus') + btn('vagal', 'Vagal manoeuvre', 'Modified Valsalva')
-    + btn('aden6', 'Adenosine 6 mg', 'Rapid push + flush') + btn('aden12', 'Adenosine 12 mg', 'Rapid push + flush') + btn('sedate', 'Sedation + analgesia', 'Midazolam / fentanyl') + btn('infusion', 'Adrenaline infusion', '2–10 mcg/min');
-  if (S.tab === 'causes') h = btn('fluid', 'IV fluid bolus', 'Hypovolaemia') + btn('blood', 'Safe-O blood', 'Haemorrhage') + btn('calcium', 'Calcium + insulin-dextrose', 'Hyperkalaemia') + btn('bicarb', 'Sodium bicarbonate', 'Acidosis / hyperK / TCA')
+    + btn('aden6', 'Adenosine 6 mg', 'Rapid push + flush') + btn('aden12', 'Adenosine 12 mg', 'Rapid push + flush') + btn('sedate', 'Sedation + analgesia', 'Midazolam / fentanyl') + btn('infusion', 'Adrenaline infusion', '2–10 mcg/min') + btn('mg', 'Magnesium 2 g', 'IV over 1–2 min');
+  if (S.tab === 'causes') h = btn('oxy', 'Airway + 100% O₂', 'Hypoxia') + btn('fluid', 'IV fluid bolus', 'Hypovolaemia') + btn('blood', 'Safe-O blood', 'Haemorrhage') + btn('calcium', 'Calcium + insulin-dextrose', 'Hyperkalaemia') + btn('bicarb', 'Sodium bicarbonate', 'Acidosis / hyperK / TCA')
     + btn('needle', 'Decompress chest', 'Tension pneumothorax') + btn('peric', 'Pericardiocentesis', 'Tamponade') + btn('lysis', 'Thrombolysis', 'Pulmonary embolism / MI') + btn('d50', 'Dextrose 50%', 'Hypoglycaemia');
   $('panel').innerHTML = h;
 }
@@ -653,6 +668,12 @@ function sceneSVG() {
   ${fig('PPK', 256, 74, { id: 'compPPK', cls: 'comp', press: 1 })}${fig('HO', 256, 74, { id: 'compHO', cls: 'comp', press: 1 })}
   <rect x="150" y="160" width="230" height="14" rx="5" fill="#5d6d74"/><line x1="170" y1="174" x2="170" y2="205" stroke="#5d6d74" stroke-width="5"/><line x1="360" y1="174" x2="360" y2="205" stroke="#5d6d74" stroke-width="5"/><circle cx="170" cy="210" r="7" fill="#333"/><circle cx="360" cy="210" r="7" fill="#333"/>
   <circle cx="184" cy="147" r="12" fill="#c98f62"/><rect class="chest" x="198" y="136" width="124" height="24" rx="11" fill="#e9eef0" stroke="#93a1a8" stroke-width=".7"/><rect x="318" y="141" width="56" height="19" rx="9" fill="#9fc2d6"/>
+  <g id="crowd" style="display:none">
+    <rect x="10" y="39" width="130" height="15" rx="3" fill="#e5484d"/><text x="75" y="49.500" text-anchor="middle" font-size="8.500" font-weight="800" fill="#fff">KAPASITI 185% · TIADA KATIL</text>
+    ${fig(mk({ top: '#d98b5f', bottom: '#4a4a52', shoe: '#333' }, who(2, '#222')), 20, 118, { noLabel: 1 })}${fig(mk({ top: '#8fbf7f', bottom: '#3d3d55', shoe: '#333', tunic: 1, long: 1 }, who(1, '#222', { tudung: '#c96a8a' })), 500, 120, { noLabel: 1 })}${fig(mk({ top: '#e8d27a', bottom: '#555', shoe: '#333' }, who(0, '#555')), 476, 128, { noLabel: 1 })}
+    <rect x="-20" y="208" width="130" height="10" rx="4" fill="#5d6d74"/><circle cx="20" cy="199" r="10" fill="#bd7f55"/><rect x="32" y="191" width="80" height="18" rx="8" fill="#d9e3e6" stroke="#93a1a8" stroke-width=".7"/>
+    <rect x="404" y="212" width="130" height="10" rx="4" fill="#5d6d74"/><circle cx="498" cy="203" r="10" fill="#e3ad82"/><rect x="408" y="195" width="80" height="18" rx="8" fill="#f3c9c9" stroke="#93a1a8" stroke-width=".7"/>
+  </g>
   </svg>`;
 }
 
@@ -662,6 +683,10 @@ function end(win) {
   const c = S.c, hadArrest = S.arrestT > 1, ccf = hadArrest ? S.cprT / S.arrestT : null;
   if (win && hadArrest) { S.score += Math.round(S.perf) * 2; S.ledger.push({ t: S.t, n: Math.round(S.perf) * 2, msg: `Brain perfusion preserved: ${Math.round(S.perf)}%` }); }
   if (win && ccf != null) { const b = ccf >= 0.8 ? 150 : ccf >= 0.65 ? 80 : 0; if (b) { S.score += b; S.ledger.push({ t: S.t, n: b, msg: `Chest compression fraction ${Math.round(ccf * 100)}%` }); } }
+  if (win && S.crowd) { const b = Math.round(S.score * 0.5); S.score += b; S.ledger.push({ t: S.t, n: b, msg: 'Syif sesak bonus ×1.5' }); }
+  const badges = !win ? [] : [[S.errors === 0, 'Zero Error'], [ccf != null && ccf >= 0.85, 'Tangan Tak Lepas (CCF ≥ 85%)'], [S.maxCombo >= 8, `Combo ×${S.maxCombo}`], [S.shocks > 0 && !S.flags.unsafe, 'Clear Champion'],
+    [S.evOK === S.events.length && S.events.length > 0, 'Team Leader Tenang'], [S.crowd, 'Survived Syif Sesak'], [hadArrest && S.perf >= 90, 'Otak Selamat (perfusion ≥ 90%)'], [S.t < 180, 'Laju Macam Kilat']].filter(b => b[0]).map(b => b[1]);
+  $('dBadges').innerHTML = badges.map(b => `<span>${b}</span>`).join('');
   const stars = !win ? 0 : S.errors === 0 ? 3 : S.errors <= 2 ? 2 : 1;
   if (stars > (save.stars[c.id] || 0)) save.stars[c.id] = stars;
   if (win && S.score > (save.best[c.id] || 0)) save.best[c.id] = S.score; persist();
@@ -680,6 +705,7 @@ function end(win) {
   say('SYS', win ? 'Case complete.' : 'Brain perfusion lost. The team stops resuscitation.', win ? 'good' : 'bad');
 }
 $('retryBtn').onclick = () => openBrief(S.ci);
+let lastCrowd = false;
 $('nextBtn').onclick = () => openBrief(S.ci + 1);
 
 /* ============================================================
@@ -756,6 +782,91 @@ function quizAnswer(k) {
 }
 $('qOpts').onclick = e => { const b = e.target.closest('[data-k]'); if (b) quizAnswer(b.dataset.k); };
 
+/* ============================================================
+   DISASTER MODE — mass-casualty triage (START)
+   ============================================================ */
+let M = null;
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const TAGS = { red: ['MERAH', 'Immediate'], yellow: ['KUNING', 'Delayed'], green: ['HIJAU', 'Minor'], dead: ['PUTIH', 'Deceased'] };
+function mciReset() {
+  M = null; $('mBody').innerHTML = `<p>${pick(MCI.scenes)}</p>
+    <div class="howto"><b>START triage — 10 seconds per casualty</b><ul>
+    <li><b>Walking?</b> → <span class="tg green">HIJAU</span></li>
+    <li><b>Not breathing</b> even after opening the airway → <span class="tg dead">PUTIH</span>. Starts breathing → <span class="tg red">MERAH</span></li>
+    <li><b>RR over 30</b>, or <b>no radial pulse / CRT over 2 s</b>, or <b>cannot follow commands</b> → <span class="tg red">MERAH</span></li>
+    <li>Everything else → <span class="tg yellow">KUNING</span></li></ul>
+    Under-triage is dangerous and costs the most. If the ambulance bay backs up, you lose points. Then three command decisions.</div>
+    <p class="best">${save.mci ? 'Best: ' + save.mci : ''}</p><div class="row"><button class="btn ghost" data-go="home">Back</button><button class="btn go" id="mStart">Aktifkan pelan bencana</button></div>`;
+  $('mStart').onclick = () => { M = { n: 16, done: 0, arrived: 3, arr: 0, score: 0, ok: 0, under: 0, over: 0, miss: [], phase: 'triage', lock: false }; tone(660, 0.5, 'sawtooth', 0.05, 990); mciNext(); };
+}
+function genCas() {
+  const r = Math.random(), cat = r < 0.3 ? 'red' : r < 0.55 ? 'yellow' : r < 0.85 ? 'green' : 'dead', rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const c = { cat, d: pick(MCI[cat]), walk: 'No', rr: rnd(14, 26) + '/min', perf: 'Radial pulse present, CRT 1 s', ment: 'Follows commands', why: '' };
+  if (cat === 'green') { c.walk = 'Yes'; c.why = 'Walking → Hijau, however dramatic it looks.'; }
+  else if (cat === 'dead') { c.rr = 'Not breathing — still none after opening the airway'; c.perf = 'No pulse'; c.ment = 'Unresponsive'; c.why = 'No breathing after airway opening → Putih. Move on.'; }
+  else if (cat === 'yellow') c.why = 'Cannot walk, but RR under 30, good perfusion, follows commands → Kuning.';
+  else {
+    const v = rnd(0, 3);
+    if (v === 0) { c.rr = 'Not breathing → starts breathing after opening the airway'; c.ment = 'Unresponsive'; c.why = 'Breathes only after airway opening → Merah.'; }
+    if (v === 1) { c.rr = rnd(32, 44) + '/min'; c.why = 'RR over 30 → Merah.'; }
+    if (v === 2) { c.perf = 'No radial pulse, CRT 4 s'; c.why = 'No radial pulse / CRT over 2 s → Merah.'; }
+    if (v === 3) { c.ment = 'Does NOT follow commands'; c.why = 'Cannot follow simple commands → Merah.'; }
+  }
+  return c;
+}
+function mciNext() {
+  if (M.done >= M.n) return mciCommand(0);
+  if (M.arrived <= M.done) M.arrived = M.done + 1;
+  M.cur = genCas(); M.lock = false; M.max = M.left = Math.max(6, 10 - M.done * 0.25);
+  const c = M.cur, row = (k, v) => `<tr><th>${k}</th><td>${v}</td></tr>`;
+  $('mBody').innerHTML = `<div class="cstats"><div><small>CASUALTY</small><b>${M.done + 1}/${M.n}</b></div><div><small>WAITING AT BAY</small><b id="mQ">0</b></div><div><small>SCORE</small><b>${M.score}</b></div></div>
+    <div class="cas"><p class="cd">${c.d}</p><table>${row('Walking', c.walk)}${row('Breathing', c.rr)}${row('Perfusion', c.perf)}${row('Mental status', c.ment)}</table><div class="pt" id="mBar"></div></div>
+    <div class="tags">${Object.keys(TAGS).map(k => `<button class="tg ${k}" data-tag="${k}"><b>${TAGS[k][0]}</b><small>${TAGS[k][1]}</small></button>`).join('')}</div><p id="mFb" class="fb"></p>`;
+}
+function mciPick(tag) {
+  if (!M || M.lock || M.phase !== 'triage') return; M.lock = true; const c = M.cur, fb = $('mFb'); let good = tag === c.cat;
+  if (good) { M.ok++; M.score += 100 + Math.round(M.left * 10); tone(880, 0.1, 'triangle', 0.06); fb.className = 'fb good'; fb.textContent = 'Betul. ' + c.why; }
+  else {
+    const rk = { dead: 3, green: 0, yellow: 1, red: 2 }, under = !tag || (c.cat !== 'dead' && (tag === 'dead' || rk[tag] < rk[c.cat]));
+    if (under) { M.under++; M.score -= 100; } else { M.over++; M.score -= 30; }
+    M.miss.push(`${c.d} — you: ${tag ? TAGS[tag][0] : 'no tag'}, correct: ${TAGS[c.cat][0]}. ${c.why}`);
+    tone(160, 0.3, 'sawtooth', 0.05); fb.className = 'fb bad'; fb.textContent = (tag ? (under ? 'Under-triage! ' : 'Over-triage. ') : 'Too slow — no tag. ') + c.why;
+  }
+  M.done++; const me = M; setTimeout(() => { if (M === me && screen === 'mci') mciNext(); }, good ? 700 : 2400);
+}
+function mciCommand(i) {
+  M.phase = 'cmd';
+  if (!M.cmd) M.cmd = shuffle(MCI.command.slice()).slice(0, 3);
+  if (i >= 3) return mciEnd();
+  const q = M.cmd[i], opts = shuffle(q.a.map((l, k) => ({ l, ok: k === 0 })));
+  $('mBody').innerHTML = `<div class="cstats"><div><small>INCIDENT COMMAND</small><b>${i + 1}/3</b></div><div><small>SCORE</small><b>${M.score}</b></div></div><div class="cas"><p class="cd">${q.q}</p></div>
+    <div class="opts col">${opts.map((o, k) => `<button data-cmd="${k}">${o.l}</button>`).join('')}</div><p id="mFb" class="fb"></p>`;
+  M.cmdPick = k => { if (M.lock2) return; M.lock2 = true; const ok = opts[k].ok; if (ok) M.score += 150; tone(ok ? 880 : 160, 0.2, ok ? 'triangle' : 'sawtooth', 0.05);
+    $('mFb').className = 'fb ' + (ok ? 'good' : 'bad'); $('mFb').textContent = (ok ? 'Betul. ' : 'Not the best call. ') + q.fb; const me = M; setTimeout(() => { if (M === me && screen === 'mci') { M.lock2 = false; mciCommand(i + 1); } }, ok ? 1400 : 3000); };
+}
+function mciEnd() {
+  M.phase = 'end'; if (M.score > (save.mci || 0)) { save.mci = M.score; persist(); }
+  const acc = Math.round(M.ok / M.n * 100), stat = (l, v) => `<div><small>${l}</small><b>${v}</b></div>`;
+  $('mBody').innerHTML = `<h3>${acc >= 90 && !M.under ? 'Komander bencana sejati!' : acc >= 70 ? 'Bagus — bencana terkawal.' : 'Kelam-kabut. Ulang kaji START.'}</h3>
+    <div class="dstats">${stat('SCORE', M.score)}${stat('ACCURACY', acc + '%')}${stat('UNDER-TRIAGE', M.under)}${stat('OVER-TRIAGE', M.over)}${stat('BEST', save.mci || 0)}</div>
+    ${M.miss.length ? '<h3>Review</h3><ul class="teach">' + M.miss.map(m => `<li>${m}</li>`).join('') + '</ul>' : ''}
+    <h3>Teaching points</h3><ul class="teach"><li>START: walking → breathing → perfusion → mental status. About 30 seconds per casualty, no treatment except opening the airway and stopping major bleeding.</li><li>Under-triage kills; some over-triage is acceptable. Triage is repeated as patients change.</li><li>Tag colours follow this game's scheme (white for deceased; many systems use black). Use your hospital's disaster plan.</li></ul>
+    <div class="row"><button class="btn ghost" data-go="home">Back</button><button class="btn go" id="mAgain">Play again</button></div>`;
+  $('mAgain').onclick = mciReset;
+}
+$('mBody').addEventListener('click', e => {
+  const t = e.target.closest('[data-tag]'); if (t) return mciPick(t.dataset.tag);
+  const c = e.target.closest('[data-cmd]'); if (c && M && M.cmdPick) M.cmdPick(+c.dataset.cmd);
+});
+function mciTick(dt) {
+  if (!M || M.phase !== 'triage') return;
+  if (M.arrived < M.n) { M.arr += dt; if (M.arr > 4.5) { M.arr = 0; M.arrived++; if (M.arrived - M.done > 6) { M.score -= 25; tone(300, 0.15, 'square', 0.04); } } }
+  const q = $('mQ'); if (q) { const w = Math.max(0, M.arrived - M.done - 1); q.textContent = w; q.style.color = w >= 5 ? 'var(--red)' : ''; }
+  if (M.lock) return;
+  M.left -= dt; const b = $('mBar'); if (b) b.style.width = clamp(M.left / M.max * 100, 0, 100) + '%';
+  if (M.left <= 0) mciPick(null);
+}
+
 /* ---------- main loop ---------- */
 const gameMon = new Monitor($('mon'), monState);
 const quizMon = new Monitor($('qmon'), () => ({ on: !!Q, ecg: Q && Q.key, rows: 1, beep: false }));
@@ -763,6 +874,7 @@ let lastT = performance.now();
 function loop(now) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (screen === 'game') { tick(dt); gameMon.frame(dt); }
+  if (screen === 'mci') mciTick(dt);
   if (screen === 'quiz') { quizMon.frame(dt); if (Q && !Q.locked) { Q.left -= dt; $('qTime').textContent = Math.max(0, Math.ceil(Q.left)); if (Q.left <= 0) quizAnswer(null); } }
   requestAnimationFrame(loop);
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Code Blue — Zon Merah ACLS Simulator</title>
-<meta name="claude:search" content="Code Blue is a real-time ACLS resuscitation training game set in the Red Zone of a fictional Malaysian government hospital emergency department. The player leads a code team through eight cardiac arrest and peri-arrest cases with a live ECG monitor, defibrillator, drugs and reversible causes, plus a CPR rhythm drill, an ECG recognition quiz and an illustrated guide to hospital staff uniforms. Dark hospital-monitor look with English and Bahasa Malaysia dialogue. Educational medical simulation, megacode trainer.">
+<meta name="claude:search" content="Code Blue is a real-time ACLS resuscitation training game set in the Red Zone of a fictional Malaysian government hospital emergency department. The player leads a code team through thirteen cardiac arrest and peri-arrest cases with a live ECG monitor, defibrillator, drugs and reversible causes, plus an overcrowded-shift option, a mass-casualty disaster triage mode, a CPR rhythm drill, an ECG recognition quiz and an illustrated guide to hospital staff uniforms. Dark hospital-monitor look with English and Bahasa Malaysia dialogue. Educational medical simulation, megacode trainer.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -18,9 +18,10 @@
     <div class="rank" id="rank"></div>
   </header>
   <div class="modes">
-    <button class="mode m-red" data-go="cases"><b>Code Blue</b><span>8 live resus cases · you run the code</span></button>
+    <button class="mode m-red" data-go="cases"><b>Code Blue</b><span>13 live resus cases · you run the code</span></button>
     <button class="mode m-yel" data-go="cpr"><b>Latihan CPR</b><span>30:2 rhythm drill · tap to the beat</span></button>
     <button class="mode m-grn" data-go="quiz"><b>Cabaran ECG</b><span>10 strips · name the rhythm fast</span></button>
+    <button class="mode m-dis" data-go="mci"><b>Mod Bencana</b><span>Mass casualty · triage under pressure</span></button>
     <button class="mode m-blu" data-go="staff"><b>Pakaian Anggota</b><span>Staff guide · who wears what</span></button>
   </div>
   <h2 class="sec">Senarai kes · Case board</h2>
@@ -46,6 +47,7 @@
         <li>Look for the reversible cause: history, examination, VBG, ultrasound.</li>
       </ul>
     </div>
+    <label class="crowd"><input type="checkbox" id="crowdChk"> <b>Syif sesak</b> — overcrowded shift: ED at 185%, team stretched (tasks 40% slower), extra chaos. Score ×1.5.</label>
     <div class="row"><button class="btn ghost" data-go="home">Back</button><button class="btn go" id="startCase">Terima kes · Start</button></div>
   </div>
 </section>
@@ -56,6 +58,7 @@
     <button class="btn ghost sm" id="quitBtn">✕ Quit</button>
     <div class="ttl" id="gTitle"></div>
     <div class="clock"><small>CODE CLOCK</small><b id="gClock">00:00</b></div>
+    <div class="score"><small>COMBO</small><b id="gCombo">×0</b></div>
     <div class="score"><small>SCORE</small><b id="gScore">0</b></div>
   </div>
   <div class="grid">
@@ -96,6 +99,7 @@
     <div class="sign" id="dSign"></div>
     <h2 id="dTitle"></h2>
     <div class="stars" id="dStars"></div>
+    <div class="badges" id="dBadges"></div>
     <div class="dstats" id="dStats"></div>
     <h3>Code record</h3>
     <ul class="ledger" id="dLedger"></ul>
@@ -117,6 +121,15 @@
     <label class="chk"><input type="checkbox" id="cMet" checked> Metronome (110/min)</label>
     <p class="best" id="cBest"></p>
     <div class="row"><button class="btn ghost" data-go="home">Back</button></div>
+  </div>
+</section>
+
+<!-- ============ DISASTER MODE ============ -->
+<section id="mci" class="screen">
+  <div class="card">
+    <div class="sign"><span class="dot"></span> PELAN TINDAKAN BENCANA · DISASTER MODE</div>
+    <h2>Mod Bencana</h2>
+    <div id="mBody"></div>
   </div>
 </section>
 

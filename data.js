@@ -14,7 +14,7 @@ const TEAM = {
 
 const CAUSES = {
   hypovol: 'Hypovolaemia', hyperk: 'Hyperkalaemia', tension: 'Tension pneumothorax',
-  thrombosis: 'Pulmonary thrombosis', tamponade: 'Cardiac tamponade', hypoglyc: 'Hypoglycaemia',
+  thrombosis: 'Pulmonary thrombosis', tamponade: 'Cardiac tamponade', hypoglyc: 'Hypoglycaemia', hypoxia: 'Hypoxia',
 };
 
 const CASES = [
@@ -172,7 +172,140 @@ const CASES = [
       'Rhythms change. Re-check every 2 minutes and treat the rhythm in front of you.',
       'After thrombolysis, continue CPR for 60–90 minutes before stopping.'],
   },
+  {
+    id: 'pasar', title: 'Gaduh di Pasar Malam', diff: 'Sederhana', sub: 'One stab wound, left chest',
+    brief: '21:45. Mr Siva, 29, stabbed once in the left chest during a fight at the pasar malam. He was talking in the ambulance, then went grey and lost his pulse at the ambulance bay. Katil R2.',
+    hx: 'Friend: "Kena tikam sekali je, pisau lipat. Dia masih bercakap tadi dalam ambulans."',
+    exam: '2 cm stab wound, left parasternal, 4th intercostal space. Neck veins very distended. Heart sounds muffled. Air entry EQUAL both sides, trachea central.',
+    vbg: 'pH 7.18 · K⁺ 4.1 · lactate 7.4 · Hb 12.1',
+    pocus: 'Large pericardial effusion with clot. Right ventricle collapsing. Lung sliding present both sides.',
+    cause: 'tamponade',
+    stages: [{ r: 'pea', hr: 140, need: { cause: 'tamponade', cpr: 60 }, next: 'rosc' }],
+    events: [{ t: 75, who: 'HO', text: 'Dr Wei Jie: "Penetrating chest, no pulse — needle decompress terus, boss?"',
+      choices: [
+        { l: 'Air entry is equal and trachea central. Probe on the heart first — think tamponade', ok: 1, fb: 'Good. Distended neck veins with equal air entry points to the pericardium.' },
+        { l: 'Yes, needle both sides and see', ok: 0, fb: 'Examine first. The findings here do not fit a tension pneumothorax.' },
+        { l: 'Send him for CT thorax', ok: 0, fb: 'A pulseless patient never goes to the scanner.' }] }],
+    teach: ['Penetrating chest wound with distended neck veins, muffled heart sounds and equal air entry: cardiac tamponade.',
+      'Relieve it at once. Pericardiocentesis buys time; the definitive treatment is resuscitative thoracotomy and surgical repair.',
+      'Ultrasound during the rhythm check finds tamponade in seconds.'],
+  },
+  {
+    id: 'banjir', title: 'Banjir Kilat', diff: 'Sederhana', sub: 'Pulled from the flood water',
+    brief: '18:20, monsoon season. Encik Faizal, 41, was swept away by a flash flood trying to save his car. Bomba pulled him out after about 8 minutes under water. CPR in progress in the back of a Hilux. Katil R1.',
+    hx: 'Bomba officer: "Lebih kurang lapan minit dalam air. Tak ada nadi masa kami tarik naik. CPR sepanjang jalan."',
+    exam: 'Cold, wet, cyanosed. Froth and muddy water at the mouth. Chest barely rises with the bag. No injuries seen.',
+    vbg: 'pH 6.95 · pO₂ 28 · pCO₂ 95 · K⁺ 4.9 · lactate 13',
+    pocus: 'No effusion. Heart standstill.',
+    cause: 'hypoxia',
+    stages: [{ r: 'asys', need: { adr: 1, cause: 'hypoxia', cpr: 120 }, next: 'rosc' }],
+    events: [{ t: 60, who: 'PPP', text: 'PPP Ravi: "Banyak air keluar dari mulut, doktor. Nak tekan perut bagi air keluar dulu?"',
+      choices: [
+        { l: 'No. Suction, then intubate and ventilate with 100% oxygen', ok: 1, fb: 'Right. Drowning is a hypoxic arrest: the airway and oxygen are the treatment.' },
+        { l: 'Yes, press on the abdomen to drain the lungs', ok: 0, fb: 'Abdominal thrusts cause aspiration and delay ventilation.' },
+        { l: 'Skip ventilation, compressions only', ok: 0, fb: 'Compression-only CPR is wrong for drowning. He needs oxygen.' }] }],
+    teach: ['Drowning is a hypoxic arrest. Ventilation and oxygen come first; secure the airway early.',
+      'Do not try to drain water from the lungs. Suction the airway and ventilate.',
+      'Asystole is not shockable: CPR, adrenaline every 3–5 minutes, fix the hypoxia.'],
+  },
+  {
+    id: 'qt', title: 'QT Panjang', diff: 'Susah', sub: 'The rhythm that twists',
+    brief: '11:05. Encik Zul, 38, on the methadone programme. Given azithromycin and an anti-vomiting injection at a clinic two days ago. Three fainting episodes this morning. He collapses again as he is moved onto katil R3.',
+    hx: 'Wife: "Dia pengsan tiga kali pagi ni. Makan ubat methadone, tambah antibiotik baru." Vomiting and diarrhoea for 3 days.',
+    exam: 'Unresponsive. No injuries. Chest clear, air entry equal.',
+    vbg: 'pH 7.30 · K⁺ 2.8 (low) · Mg²⁺ 0.48 (low) · lactate 4.4',
+    pocus: 'No effusion. Ventricles quivering.',
+    stages: [{ r: 'tdp', need: { shocks: 1, mg: 1 }, next: 'rosc' }],
+    events: [{ t: 90, who: 'HO', text: 'Dr Wei Jie: "Polymorphic VT ni, boss. Amiodarone 300?"',
+      choices: [
+        { l: 'No — amiodarone prolongs the QT. Defibrillate and give magnesium 2 g', ok: 1, fb: 'Correct. Torsades: unsynchronised shock if pulseless, magnesium 2 g, correct potassium.' },
+        { l: 'Yes, amiodarone 300 mg', ok: 0, fb: 'Amiodarone lengthens the QT interval and can make torsades worse.' },
+        { l: 'Synchronised cardioversion 50 J', ok: 0, fb: 'The machine cannot sync on a twisting rhythm, and he has no pulse. Defibrillate.' }] }],
+    teach: ['Torsades de pointes: polymorphic VT with a long QT. Pulseless means defibrillate (SYNC off).',
+      'Magnesium sulphate 2 g IV. Correct potassium. Stop QT-prolonging drugs (methadone, macrolides, ondansetron).',
+      'Avoid amiodarone in torsades.'],
+  },
+  {
+    id: 'af', title: 'Rumah Terbuka Deepavali', diff: 'Susah', sub: 'Fast, irregular and failing',
+    brief: '20:30. Madam Kamala, 59, thyroid disease, ran out of carbimazole a month ago. Palpitations and breathlessness at her open house. Now she is drowsy, sweating, BP 78/45, lungs full of crackles. Katil R2.',
+    hx: 'Son: "Mak stop ubat thyroid sebulan dah. Petang tadi mula berdebar, lepas tu sesak nafas."',
+    exam: 'Drowsy, tremulous, warm. Goitre. Pulse fast and irregularly irregular. Crackles to mid-zones.',
+    vbg: 'pH 7.29 · K⁺ 3.9 · lactate 5.0 · glucose 9.2',
+    pocus: 'Fast, irregular, poor filling. B-lines both lungs. No effusion.',
+    stages: [
+      { r: 'af', pulse: true, hr: 168, bp: [78, 45], unstable: true, fix: 'cardiovert', minJ: 150, limit: 520, failTo: 1, next: 'stable' },
+      { r: 'vf', need: { shocks: 2 }, next: 'rosc' }],
+    events: [{ t: 70, who: 'HO', text: 'Dr Wei Jie: "Narrow complex, rate 168. Adenosine 6 mg, boss?"',
+      choices: [
+        { l: 'No, it is irregular — AF. She is unstable: sedate and synchronised cardioversion 150–200 J', ok: 1, fb: 'Right. Adenosine does not convert AF. Unstable AF gets synchronised cardioversion.' },
+        { l: 'Yes, adenosine 6 then 12', ok: 0, fb: 'Adenosine is for regular narrow-complex tachycardia. This is irregular.' },
+        { l: 'Just give fluids and watch', ok: 0, fb: 'She is in pulmonary oedema and shocked. She needs the rhythm fixed now.' }] }],
+    teach: ['Irregularly irregular with no P waves is atrial fibrillation. Adenosine will not convert it.',
+      'Unstable AF: synchronised cardioversion at 120–200 J biphasic, with sedation.',
+      'Then treat the trigger: here a thyroid storm (beta-blocker, antithyroid drugs, steroids) with the medical team.'],
+  },
+  {
+    id: 'petir', title: 'Petir di Padang Bola', diff: 'Susah', sub: 'Lightning at the evening match',
+    brief: '18:50. Hakim, 19, struck by lightning during a kampung football match. Team-mates did CPR on the pitch and drove him in on a pickup. Two other players are walking wounded. Katil R1.',
+    hx: 'Coach: "Kilat sambar tengah padang. Dia terus rebah. Kami tekan dada sampai sini, lebih kurang 10 minit."',
+    exam: 'Fern-like burn across the chest. Pupils fixed and dilated (expected after lightning — not a reason to stop). Air entry equal.',
+    vbg: 'pH 7.12 · K⁺ 5.1 · lactate 9.0 · CK pending',
+    pocus: 'No effusion. No organised contraction.',
+    stages: [
+      { r: 'vf', need: { shocks: 1 }, next: 1 },
+      { r: 'pea', hr: 58, need: { adr: 1, cpr: 100 }, next: 'rosc' }],
+    events: [{ t: 50, who: 'SN', text: 'SN Aishah: "Doktor, dua lagi pemain kena petir — dua-dua menjerit sakit. Yang ni tak bernafas. Siapa dulu?"',
+      choices: [
+        { l: 'The one who is not breathing. In lightning strikes, treat the apparently dead first', ok: 1, fb: 'Yes — reverse triage. Lightning victims in arrest often survive with early CPR.' },
+        { l: 'The screaming ones first, he is probably gone', ok: 0, fb: 'In lightning strikes the rule reverses: those who are talking will survive the wait.' },
+        { l: 'Pupils are fixed and dilated — call it', ok: 0, fb: 'Fixed pupils after lightning are common and do not predict death.' }] }],
+    teach: ['Lightning strike with several casualties: reverse triage — resuscitate those in arrest first.',
+      'Fixed, dilated pupils after lightning are not a reason to stop.',
+      'Rhythms change after the shock. Re-check every 2 minutes and treat what you find.'],
+  },
 ];
+
+// Extra interruptions when "Syif sesak" (overcrowded shift) is on. Two are picked at random per case.
+const CROWD_EVENTS = [
+  { who: 'SN', text: 'Sister: "Zon Merah ada 4 katil, 7 patient. Ambulans call — another arrest, ETA 3 minit. Macam mana?"', choices: [
+    { l: 'Ask Sister to step down the most stable Red patient to Zon Kuning and inform the specialist on call', ok: 1, fb: 'Create a bay early and escalate. Good leadership.' },
+    { l: 'Tell the ambulance to go to another hospital', ok: 0, fb: 'Diversion is not the MO\'s call. Create space and escalate to the specialist.' },
+    { l: 'Deal with it when they arrive', ok: 0, fb: 'Three minutes of warning is a gift. Use it.' }] },
+  { who: 'PPK', text: 'Abang Din: "Doktor, katil sebelah panggil saya — dia orang tak cukup tangan. Macam mana?"', choices: [
+    { l: 'Dr Wei Jie takes over compressions now; phone Zon Kuning for one more pair of hands', ok: 1, fb: 'Compressions never stop. You asked for help early.' },
+    { l: 'Stop compressions until he comes back', ok: 0, fb: 'Every pause drops coronary perfusion to zero.' },
+    { l: 'Do the compressions yourself', ok: 0, fb: 'The team leader who compresses stops leading. Delegate.' }] },
+  { who: 'PPP', text: 'PPP Ravi: "Bay sebelah nak pinjam defib kita — yang dia orang rosak."', choices: [
+    { l: 'After this rhythm check. Meanwhile send someone for the spare from Zon Kuning', ok: 1, fb: 'Fair sharing without leaving your own patient unsafe.' },
+    { l: 'Give it to them now', ok: 0, fb: 'Your patient may need a shock in the next two minutes.' },
+    { l: 'Refuse. Not our problem', ok: 0, fb: 'Their patient matters too. Find a second machine.' }] },
+  { who: 'PPP', text: 'PPP Ravi: "Tak ada wall oxygen kat katil tambahan ni — cylinder tinggal suku je!"', choices: [
+    { l: 'Send the PPK for a full cylinder now; keep bagging', ok: 1, fb: 'Anticipate. A cylinder at 15 L/min empties fast.' },
+    { l: 'Turn the flow down to 2 L/min to save oxygen', ok: 0, fb: 'An arrest needs high-flow oxygen. Get a new cylinder.' },
+    { l: 'Stop ventilating until it is sorted', ok: 0, fb: 'Bag on room air if you must, but never stop ventilating.' }] },
+  { who: 'Waris', text: 'Shouting from the corridor: "ENAM JAM kami tunggu! Mana doktor?!" Phones are filming.', choices: [
+    { l: 'Ask Sister and the auxiliary police to handle it; someone explains the Red Zone comes first', ok: 1, fb: 'Stay on the code. Someone else communicates, calmly.' },
+    { l: 'Walk out and argue with them', ok: 0, fb: 'You have left a patient in cardiac arrest.' },
+    { l: 'Shout back from the bedside', ok: 0, fb: 'It escalates the crowd and distracts your team.' }] },
+];
+
+// Disaster mode: mass-casualty triage (START). d = description, by true category.
+const MCI = {
+  scenes: [
+    'An express bus has overturned on the lebuhraya in heavy rain. 40 passengers. The first lorry-loads of casualties are 4 minutes away.',
+    'A gas explosion at a food court during the lunch rush. Dozens of casualties are arriving by ambulance, private cars and on foot.',
+    'A landslide has hit a row of hillside houses after three days of rain. Bomba is pulling people out and sending them straight to you.'],
+  green: ['Walks in holding a bleeding forehead, shouting that he needs a doctor NOW.', 'Teenager with a deformed wrist, walking, crying loudly.', 'Woman covered in dust, walking, asking about her handbag.', 'Man limping with a twisted ankle, filming on his phone.', 'Pakcik with small cuts on both arms, walks up and asks for teh O.'],
+  yellow: ['Open fracture of the thigh, bone visible. Lying still, answers questions.', 'Cannot move his legs after being thrown from his seat. Talking normally.', 'Burns to both forearms and the face is spared. Lying down, in pain, follows commands.', 'Pelvis very painful, cannot stand. Alert and orientated.', 'Deep cut across the abdomen with a dressing on. Calm, talking.'],
+  red: ['Quiet. Lying on the ground, eyes half open.', 'Lying very still on a door used as a stretcher. Not complaining.', 'Pale and sweaty with a thigh wound soaked through the bandage.', 'Young man carried in by two friends, head lolling.', 'Makcik pulled out from under a table, clutching her chest.'],
+  dead: ['Not moving. Massive head injury.', 'Pulled out last. Grey, limp, no chest movement.', 'Crushed under a beam for a long time. No movement at all.'],
+  command: [
+    { q: 'Before the first casualty arrives the ED is already at 180% capacity. Your first move?', a: ['Activate the hospital disaster plan and inform the specialist and the hospital director', 'Wait and see how many really come', 'Close the ED to walk-in patients on your own authority'], fb: 'Declare early. The disaster plan unlocks staff, space and supplies.' },
+    { q: 'Forty patients are already in the department. Where do they go?', a: ['Rapid decant: discharge the fit, send admitted patients up to the wards now, move minor cases to a holding area', 'Leave everyone where they are', 'Send everybody home'], fb: 'Overcrowding is solved at the exit. Wards take their patients immediately in a disaster.' },
+    { q: 'Three Merah casualties arrive together and you have one resus team.', a: ['Split the team, call in off-duty staff and other departments; the most senior doctor commands and does no procedures', 'The team leader intubates the first one personally', 'First come, first served'], fb: 'The commander keeps hands off and eyes up.' },
+    { q: 'Relatives and reporters are packing the ambulance bay.', a: ['Open a family information centre and a media point away from the ED; security controls the doors', 'Let them in so they can find their relatives', 'Ignore them'], fb: 'Keep the ambulance bay clear and give families a place to get information.' },
+    { q: 'A casualty tagged Kuning an hour ago now looks grey and drowsy.', a: ['Re-triage and upgrade to Merah — triage is dynamic', 'The tag stays; rules are rules', 'Send for a CT first'], fb: 'Triage is repeated. Patients change.' }],
+};
 
 // Names shown in rhythm questions.
 const RHYTHM_NAMES = {
