@@ -12,3 +12,15 @@ Open `index.html` in a browser. No build step, no dependencies.
 
 Educational simulation only. The hospital, staff and patients are fictional and the game is not
 affiliated with KKM. Follow current AHA/NCORT guidelines and local protocols.
+
+## HO assessment (Penilaian HO)
+
+A timed paper (default 45 minutes, 7 stations, 29 questions, 117 marks): STEMI, polytrauma with tension
+pneumothorax, sepsis, necrotising fasciitis, severe upper GI bleed, triage categories and dengue.
+Candidates enter their name and answer by selecting actions or by typing/dictating free text.
+
+- Settings are at the top of `exam-data.js`: `EXAM_MIN` (time limit) and `EXAM_PIN` (assessor PIN).
+- Free text is auto-marked against key points; the assessor sheet (PIN) shows every answer and lets marks be adjusted.
+- Attempts are stored in the browser of the device used.
+- Copy/print/context menu are blocked, leaving the window is logged, and the candidate's name is watermarked.
+  These are deterrents only: a web page cannot stop a phone camera, and the marking scheme is in the page source.

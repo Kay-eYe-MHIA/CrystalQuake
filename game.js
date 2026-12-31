@@ -118,6 +118,7 @@ function go(id) {
   if (id === 'quiz') quizReset();
   if (id === 'staff') renderStaff();
   if (id === 'mci') mciReset();
+  if (id === 'exam') examHome();
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-go]'); if (!b) return;

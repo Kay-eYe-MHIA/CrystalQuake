@@ -21,7 +21,7 @@ kbd{background:#0006;border:1px solid var(--line);border-radius:4px;padding:0 5p
   background:linear-gradient(180deg,#fff,#7fd3ff 55%,#2b7fd9);-webkit-background-clip:text;background-clip:text;color:transparent}
 .tag{color:var(--mute);max-width:560px;font-size:17px;margin:0}
 .rank{margin-top:12px;color:var(--yel);font-weight:600}
-.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:18px 0 6px}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0 6px}
 .mode{text-align:left;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:16px;border-left:6px solid}
 .mode b{display:block;font-size:22px}.mode span{color:var(--mute);font-size:13px}
 .mode:hover{background:var(--panel2);transform:translateY(-2px)}
@@ -183,3 +183,39 @@ span.tg{display:inline-block;padding:0 8px;border-radius:5px;font-size:12px}
 .opts.col{flex-direction:column}.opts.col button{text-align:left}
 @media (max-width:1100px){.modes{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:520px){.tags{grid-template-columns:repeat(2,1fr)}}
+.m-exam{border-left-color:#c58cff}
+.xl{display:block;margin:12px 0;font-size:13px;color:var(--mute);font-weight:600}
+.xl input,#xBody textarea{display:block;width:100%;margin-top:4px;background:#0006;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:inherit;padding:10px 12px}
+#xBody textarea{resize:vertical;user-select:text;-webkit-user-select:text}
+.chk.xd{color:var(--ink);font-size:14px;margin-top:10px}
+.xbar{display:flex;flex-wrap:wrap;gap:8px 26px;margin:14px 0 4px}
+.xbar small{display:block;font-size:10px;letter-spacing:.1em;color:var(--mute)}.xbar b{font-size:18px;font-variant-numeric:tabular-nums}
+.xbar div:last-child{margin-left:auto;text-align:right}.xbar div:last-child b{font-size:24px}
+.xst{color:var(--amber);font-weight:700;letter-spacing:.1em;font-size:11px}
+.xstem{margin:4px 0 0;font-size:15.5px}.xupd{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line);color:var(--yel)}
+.cas.new{border-color:var(--amber)}
+.xq{font-size:17px;font-weight:600;margin:14px 0 8px}.xq small{color:var(--mute);font-weight:400;font-size:13px}
+.xopts{display:grid;gap:6px}
+.xopts label{display:flex;gap:10px;align-items:flex-start;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer}
+.xopts label:has(input:checked){border-color:var(--cyan);background:#12343f}
+.xopts input{margin-top:3px;transform:scale(1.25)}
+.xvoice{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--mute)}
+#xMic.rec{background:var(--red);border-color:var(--red);color:#fff;animation:blink 1s infinite}
+.tags.t3{grid-template-columns:repeat(3,1fr)}
+.xband{font-size:20px;font-weight:700;color:var(--yel);margin:12px 0}
+.xtab{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0}
+.xtab th{text-align:left;color:var(--mute);font-size:11px;letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--line);padding:6px 8px 6px 0}
+.xtab td{padding:6px 8px 6px 0;border-bottom:1px dashed #ffffff14}
+.xitem{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0}
+.xitem .xq{font-size:14.5px;margin:0 0 6px}
+.xans{background:#0006;border-radius:6px;padding:8px 10px;white-space:pre-wrap;margin:0 0 6px}
+.xrub{list-style:none;margin:0;padding:0;font-size:13.5px;columns:2;column-gap:20px}
+.xrub li{padding:1px 0;break-inside:avoid}.xrub .y{color:var(--green)}.xrub .n{color:var(--mute)}.xrub .d{color:#ff8a8d}
+.xmk{margin:8px 0 0;font-size:13.5px;color:var(--mute)}.xmk input{width:70px;background:#0006;border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;padding:3px 6px}
+.xcrit{background:#2a1414;border:1px solid var(--red);border-radius:8px;padding:8px 14px;margin:8px 0;font-size:14px}.xcrit ul{margin:4px 0 0;padding-left:18px}
+body.xlock #exam{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#xWater{position:fixed;inset:-40%;pointer-events:none;z-index:50;font-size:15px;font-weight:700;color:#fff;opacity:.07;line-height:5;word-spacing:6px;transform:rotate(-24deg);overflow:hidden;text-align:center}
+#xCover{position:fixed;inset:0;z-index:60;background:#05090b;display:none;place-content:center;text-align:center;padding:20px;cursor:pointer}
+#xCover.on{display:grid}#xCover b{font-size:26px;color:var(--red)}
+@media print{body{display:none!important}}
+@media (max-width:700px){.xrub{columns:1}.modes{grid-template-columns:1fr}}
