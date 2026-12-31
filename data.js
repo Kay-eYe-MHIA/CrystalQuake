@@ -1,4 +1,4 @@
-// Case data for Kod Biru. All patients, staff and the hospital are fictional.
+// Case data for Code Blue. All patients, staff and the hospital are fictional.
 // Stage model:
 //   arrest stage : { r:'vf'|'pvt'|'pea'|'asys', hr?, need:{shocks,adr,cause,cpr}, next }
 //   pulse stage  : { r:'svt'|'vt'|'chb', pulse:true, hr, bp:[s,d], fix:'adenosine'|'cardiovert'|'pace', minJ?, limit, failTo, next }
