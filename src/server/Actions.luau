@@ -11,6 +11,7 @@ local Format = require(Shared.Format)
 local Logic = require(Shared.Logic)
 local DataService = require(script.Parent.DataService)
 local Remotes = require(script.Parent.Remotes)
+local Plots = require(script.Parent.Plots)
 local Stomping = require(script.Parent.Stomping)
 
 local MAX_ACTIONS_PER_SECOND = 20
@@ -53,7 +54,7 @@ function handlers.OpenCrystal(player, data, crystalId, openAll)
 	local opened, shards, found = 0, 0, {}
 	local best, bestRank = nil, 0
 	for _ = 1, limit do
-		local result = Logic.openCrystal(rng, data, crystalId)
+		local result = Logic.openCrystal(rng, data, crystalId, Workspace:GetServerTimeNow())
 		if not result then
 			break
 		end
@@ -220,6 +221,59 @@ function handlers.BuyMachine(player, data)
 	DataService.pushState(player)
 end
 
+-- Shop actions only work while standing at the shop.
+local function atShop(player: Player): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root and (root.Position - World.Shop.position).Magnitude <= World.Shop.range then
+		return true
+	end
+	notify(player, "Visit the shop in the hub to trade.", "error")
+	return false
+end
+
+function handlers.BuyCrystals(player, data, crystalId, amount)
+	if type(crystalId) ~= "string" or type(amount) ~= "number" or not atShop(player) then
+		return
+	end
+	local ok, reason = Logic.buyCrystals(data, crystalId, amount)
+	if not ok then
+		notify(player, reason or "Could not buy that.", "error")
+		return
+	end
+	notify(player, string.format("Bought %d %s.", amount, World.CrystalById[crystalId].name))
+	DataService.pushState(player)
+end
+
+function handlers.BuyBoost(player, data, boostId)
+	if type(boostId) ~= "string" or not atShop(player) then
+		return
+	end
+	local ok, reason = Logic.buyBoost(data, boostId, Workspace:GetServerTimeNow())
+	if not ok then
+		notify(player, reason or "Could not buy that.", "error")
+		return
+	end
+	notify(player, World.BoostById[boostId].name .. " active!")
+	DataService.pushState(player)
+end
+
+function handlers.SellMaterial(player, data, materialId, amount)
+	if type(materialId) ~= "string" or type(amount) ~= "number" or not atShop(player) then
+		return
+	end
+	local sold, shards = Logic.sellMaterial(data, materialId, amount)
+	if sold < 1 then
+		return
+	end
+	notify(player, string.format("Sold %d %s for %s shards.", sold, World.Materials[materialId], Format.number(shards)))
+	DataService.pushState(player)
+end
+
+function handlers.GoHome(player)
+	Plots.teleport(player)
+end
+
 local function allowed(player: Player): boolean
 	local now = os.clock()
 	local entry = budget[player]
@@ -240,7 +294,7 @@ function Actions.start()
 		if not handler then
 			return
 		end
-		if action == "RequestState" or action == "Stomp" then
+		if action == "RequestState" or action == "Stomp" or action == "GoHome" then
 			handler(player)
 			return
 		end

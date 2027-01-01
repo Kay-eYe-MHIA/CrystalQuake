@@ -2,6 +2,7 @@
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
 local World = require(Shared.Config.World)
@@ -110,7 +111,7 @@ function Stomping.stomp(player: Player)
 
 	local power = Logic.stompPower(data)
 	local radius = shockwaveRadius(power)
-	data.shards += Logic.stompShards(power)
+	data.shards += Logic.stompShards(power) * Logic.boostMult(data, "Shards", Workspace:GetServerTimeNow())
 
 	local ground = Hub.clampToArena(root.Position)
 	Remotes.Shockwave:FireAllClients(ground, radius)

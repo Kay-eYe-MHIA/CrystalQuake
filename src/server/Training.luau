@@ -1,6 +1,7 @@
 -- Standing on an unlocked machine pad trains strength automatically.
 
 local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
 local World = require(Shared.Config.World)
@@ -26,7 +27,9 @@ local function tick(player: Player)
 		local tier = Hub.machineAt((root :: BasePart).Position)
 		if tier then
 			if tier <= data.machineTier then
-				rate = World.Machines[tier].rate * Logic.teamBonuses(data).train
+				rate = World.Machines[tier].rate
+					* Logic.teamBonuses(data).train
+					* Logic.boostMult(data, "Training", Workspace:GetServerTimeNow())
 			else
 				locked = true
 			end

@@ -1,4 +1,5 @@
 -- The Quake-Pad: the in-game device for crystals, Entities, expeditions and upgrades.
+-- The same panel doubles as the shop window when opened at the shop.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -21,6 +22,7 @@ local activeTab = "Crystals"
 local selected = {} -- uids picked for the next expedition, in order
 local panel: Frame
 local list: ScrollingFrame
+local title: TextLabel
 local tabButtons = {}
 
 local function send(name: string, ...)
@@ -433,7 +435,111 @@ local function renderUpgrades()
 	end
 end
 
+-- Only reachable through the shop's prompt in the hub, not from the tab bar.
+local function renderShop()
+	local now = Workspace:GetServerTimeNow()
+	note("<b>Crystals</b>  ·  bought with shards. You can buy any tier your shockwave can already reach.")
+	for _, crystal in ipairs(World.Crystals) do
+		local price = World.Shop.crystalPrices[crystal.id]
+		local available = Logic.canBuyCrystal(data, crystal.id)
+		row(
+			string.format(
+				'<font color="%s"><b>%s</b></font>\n<font color="%s">%s</font>',
+				Ui.hex(crystal.color),
+				crystal.name,
+				Ui.hex(Theme.subtle),
+				if available
+					then Format.number(price) .. " shards each"
+					else "Needs " .. Format.number(crystal.minPower) .. " shockwave power"
+			),
+			{
+				{
+					text = "Buy 1",
+					color = if available and data.shards >= price then Theme.good else Theme.button,
+					onClick = if available
+						then function()
+							send("BuyCrystals", crystal.id, 1)
+						end
+						else nil,
+				},
+				{
+					text = "Buy 10",
+					color = if available and data.shards >= price * 10 then Theme.good else Theme.button,
+					onClick = if available
+						then function()
+							send("BuyCrystals", crystal.id, 10)
+						end
+						else nil,
+				},
+			}
+		)
+	end
+
+	note("<b>Boosts</b>  ·  bought with materials. Buying again adds more time.")
+	for _, boost in ipairs(World.Boosts) do
+		local owned = data.materials[boost.material.id] or 0
+		local remaining = (data.boosts[boost.id] or 0) - now
+		local status = string.format(
+			"%s for %s  ·  %d %s (you have %d)",
+			boost.desc,
+			Format.duration(boost.duration),
+			boost.material.amount,
+			World.Materials[boost.material.id],
+			owned
+		)
+		if remaining > 0 then
+			status ..= string.format('  ·  <font color="%s">%s left</font>', Ui.hex(Theme.good), Format.duration(remaining))
+		end
+		row(string.format('<b>%s</b>\n<font color="%s">%s</font>', boost.name, Ui.hex(Theme.subtle), status), {
+			{
+				text = "Buy",
+				color = if owned >= boost.material.amount then Theme.good else Theme.button,
+				onClick = function()
+					send("BuyBoost", boost.id)
+				end,
+			},
+		})
+	end
+
+	note("<b>Sell materials</b>")
+	local any = false
+	for _, crystal in ipairs(World.Crystals) do
+		local materialId = crystal.material
+		local owned = data.materials[materialId] or 0
+		if owned > 0 then
+			any = true
+			row(
+				string.format(
+					'<b>%s</b>  x%d\n<font color="%s">%s shards each</font>',
+					World.Materials[materialId],
+					owned,
+					Ui.hex(Theme.subtle),
+					Format.number(World.Shop.materialValues[materialId])
+				),
+				{
+					{
+						text = "Sell 1",
+						onClick = function()
+							send("SellMaterial", materialId, 1)
+						end,
+					},
+					{
+						text = "Sell 10",
+						onClick = function()
+							send("SellMaterial", materialId, 10)
+						end,
+					},
+				}
+			)
+		end
+	end
+	if not any then
+		note("You have no materials to sell. They come from crystals and expeditions.")
+	end
+end
+
 local renderers = {
+	Shop = renderShop,
 	Crystals = renderCrystals,
 	Entities = renderEntities,
 	Expeditions = renderExpeditions,
@@ -471,6 +577,18 @@ end
 
 function Device.toggle()
 	panel.Visible = not panel.Visible
+	if panel.Visible and activeTab == "Shop" then
+		activeTab = "Crystals"
+	end
+	title.Text = "<b>QUAKE-PAD</b>"
+	Device.render()
+end
+
+function Device.openShop()
+	activeTab = "Shop"
+	title.Text = "<b>SHOP</b>"
+	panel.Visible = true
+	list.CanvasPosition = Vector2.zero
 	Device.render()
 end
 
@@ -509,10 +627,19 @@ function Device.init(gui: ScreenGui, actionRemote: RemoteEvent)
 			Parent = tabs,
 		}, function()
 			activeTab = name
+			title.Text = "<b>QUAKE-PAD</b>"
 			list.CanvasPosition = Vector2.zero
 			Device.render()
 		end)
 	end
+
+	title = Ui.label({
+		Text = "<b>QUAKE-PAD</b>",
+		TextSize = 18,
+		TextColor3 = Theme.accent,
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.new(1, -60, 0, 32),
+	})
 
 	panel = Ui.create("Frame", {
 		Name = "QuakePad",
@@ -527,13 +654,7 @@ function Device.init(gui: ScreenGui, actionRemote: RemoteEvent)
 		Ui.corner(12),
 		Ui.create("UISizeConstraint", { MaxSize = Vector2.new(680, 460) }),
 		Ui.create("UIStroke", { Color = Theme.accent, Thickness = 2, Transparency = 0.4 }),
-		Ui.label({
-			Text = "<b>QUAKE-PAD</b>",
-			TextSize = 18,
-			TextColor3 = Theme.accent,
-			Position = UDim2.fromOffset(14, 8),
-			Size = UDim2.new(1, -60, 0, 32),
-		}),
+		title,
 		Ui.button({
 			Text = "X",
 			AnchorPoint = Vector2.new(1, 0),
@@ -549,7 +670,7 @@ function Device.init(gui: ScreenGui, actionRemote: RemoteEvent)
 	task.spawn(function()
 		while true do
 			task.wait(1)
-			if panel.Visible and activeTab == "Expeditions" then
+			if panel.Visible and (activeTab == "Expeditions" or activeTab == "Shop") then
 				Device.render()
 			end
 		end

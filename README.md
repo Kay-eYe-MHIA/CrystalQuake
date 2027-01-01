@@ -24,6 +24,19 @@ anything not on your team can be out on an expedition.
 Everything outside the hub is managed from the Quake-Pad, so there are no huge
 maps to cross.
 
+### Shop
+
+Walk up to the shop counter in the hub and use the prompt. It sells crystals for
+shards (only tiers your shockwave can already reach), timed boosts for materials
+(x2 training, x2 stomp shards, x1.5 luck), and buys spare materials.
+
+### Plots
+
+Every player is given one of twelve plots (the **MY PLOT** button teleports you
+there). Your team stands on it for others to see. Entities that are *not* on the
+team or an expedition rest there and fill the plot's geode with shards, including
+while you are offline (up to four hours' worth), so a big collection always pays.
+
 ## What is in this first slice
 
 | Area | Status |
@@ -34,8 +47,10 @@ maps to cross.
 | Teams, roles, element synergies, levelling | Playable |
 | 4 expedition environments | Playable |
 | Machine unlocks and 4 upgrades | Playable |
+| Shop (crystals, boosts, material trade) | Playable |
+| Player plots (team display, idle geode, teleport) | Playable, Entities are placeholder spheres |
 | Saving (DataStore, autosave, session-only fallback if loading fails) | Basic, no session locking yet |
-| Shops, research facilities, player plots, Entity models, sound | Not started |
+| Research facilities, plot decorating, Entity models, sound | Not started |
 
 Balance numbers are first guesses and all live in `src/shared/Config`.
 
@@ -46,7 +61,7 @@ default.project.json     Rojo project
 src/shared/Config/       Tunable data: Entities.luau, World.luau
 src/shared/Logic.luau    Pure game rules, shared by server and client
 src/shared/Format.luau   Number and time formatting
-src/server/              Data, hub builder, training, stomping, action handlers
+src/server/              Data, hub + shop builder, plots, training, stomping, action handlers
 src/client/              HUD, stomp input, effects, Quake-Pad UI
 ```
 

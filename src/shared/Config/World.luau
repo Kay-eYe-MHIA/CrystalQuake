@@ -181,6 +181,61 @@ for _, upgrade in ipairs(World.Upgrades) do
 	World.UpgradeById[upgrade.id] = upgrade
 end
 
+-- The shop sells crystals for shards, boosts for materials, and buys materials.
+World.Shop = {
+	position = Vector3.new(-58, 0, 12),
+	range = 32, -- how close you must be to trade
+	crystalPrices = { Rough = 150, Polished = 2500, Radiant = 60000, Prismatic = 1500000 },
+	materialValues = { QuartzDust = 20, EmberCore = 300, TidePearl = 6000, VoidShard = 120000 },
+	maxPerPurchase = 10,
+}
+
+-- Timed boosts. Buying one that is already running adds to its time.
+World.Boosts = {
+	{
+		id = "Training",
+		name = "Training Tonic",
+		desc = "x2 training gains",
+		mult = 2,
+		duration = 10 * 60,
+		material = { id = "QuartzDust", amount = 5 },
+	},
+	{
+		id = "Shards",
+		name = "Shard Magnet",
+		desc = "x2 shards from stomping",
+		mult = 2,
+		duration = 10 * 60,
+		material = { id = "EmberCore", amount = 5 },
+	},
+	{
+		id = "Luck",
+		name = "Lucky Charm",
+		desc = "x1.5 crystal luck",
+		mult = 1.5,
+		duration = 10 * 60,
+		material = { id = "TidePearl", amount = 3 },
+	},
+}
+World.BoostById = {}
+for _, boost in ipairs(World.Boosts) do
+	World.BoostById[boost.id] = boost
+end
+World.MaxBoostTime = 60 * 60
+
+-- Player plots. Entities that are not on the team or an expedition rest at the
+-- plot and mine its geode: every 100 idle power earns one stomp's worth of
+-- shards per minute, stored up to `geodeCapSeconds` (also while offline).
+World.Plot = {
+	count = 12,
+	size = 36,
+	sideX = 112,
+	firstZ = -110,
+	spacingZ = 44,
+	geodeCapSeconds = 4 * 60 * 60,
+	idlePowerPerStomp = 100,
+}
+
 -- Hub layout, shared so the client can show hints that match the server checks.
 World.Hub = {
 	arenaCenter = Vector3.new(0, 0, -90),

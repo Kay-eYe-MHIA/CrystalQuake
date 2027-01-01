@@ -19,6 +19,7 @@ local LOAD_ATTEMPTS = 3
 local DataService = {}
 
 local profiles = {} -- [Player] = { data, canSave }
+local listeners = {} -- called with (player, data) whenever full state is pushed
 local store = nil
 
 do
@@ -97,6 +98,14 @@ function DataService.pushState(player: Player)
 	end
 	DataService.pushStats(player)
 	Remotes.State:FireClient(player, data)
+	for _, listener in ipairs(listeners) do
+		task.spawn(listener, player, data)
+	end
+end
+
+-- Lets other server modules react to inventory/team changes.
+function DataService.onState(listener: (Player, any) -> ())
+	table.insert(listeners, listener)
 end
 
 local function onPlayerAdded(player: Player)

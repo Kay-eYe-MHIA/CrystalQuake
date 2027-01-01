@@ -18,6 +18,7 @@ local Action = Remotes:WaitForChild("Action") :: RemoteEvent
 local State = Remotes:WaitForChild("State") :: RemoteEvent
 local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
 local Shockwave = Remotes:WaitForChild("Shockwave") :: RemoteEvent
+local OpenShop = Remotes:WaitForChild("OpenShop") :: RemoteEvent
 
 local Theme = Ui.Theme
 local player = Players.LocalPlayer
@@ -131,6 +132,31 @@ local hintLabel = Ui.label({
 	Parent = gui,
 })
 
+local boostLabel = Ui.label({
+	Text = "",
+	TextSize = 13,
+	TextColor3 = Theme.gold,
+	TextStrokeTransparency = 0.5,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	Position = UDim2.fromOffset(14, 148),
+	Size = UDim2.fromOffset(320, 60),
+	Parent = gui,
+})
+
+local function refreshBoosts()
+	local lines = {}
+	if data then
+		local now = Workspace:GetServerTimeNow()
+		for _, boost in ipairs(World.Boosts) do
+			local remaining = (data.boosts[boost.id] or 0) - now
+			if remaining > 0 then
+				table.insert(lines, boost.name .. "  " .. Format.duration(remaining))
+			end
+		end
+	end
+	boostLabel.Text = table.concat(lines, "\n")
+end
+
 local function refreshStats()
 	local strength = player:GetAttribute("Strength") or 0
 	local shards = player:GetAttribute("Shards") or 0
@@ -230,6 +256,18 @@ Ui.button({
 	Parent = gui,
 }, Device.toggle)
 
+Ui.button({
+	Name = "GoHome",
+	Text = "MY PLOT",
+	TextSize = 14,
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -14, 0.5, 52),
+	Size = UDim2.fromOffset(150, 44),
+	Parent = gui,
+}, function()
+	Action:FireServer("GoHome")
+end)
+
 ContextActionService:BindAction("CrystalquakeStomp", function(_, inputState)
 	if inputState == Enum.UserInputState.Begin then
 		stomp()
@@ -281,6 +319,14 @@ State.OnClientEvent:Connect(function(newData)
 end)
 
 Notify.OnClientEvent:Connect(toast)
+OpenShop.OnClientEvent:Connect(Device.openShop)
+
+task.spawn(function()
+	while true do
+		refreshBoosts()
+		task.wait(1)
+	end
+end)
 
 refreshStats()
 Action:FireServer("RequestState")

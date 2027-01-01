@@ -22,6 +22,8 @@ function Logic.newPlayerData()
 		nextUid = 1,
 		team = {}, -- array of uids
 		expeditions = {}, -- array of { id, party = { uids }, endsAt }
+		boosts = {}, -- boost id -> time it ends
+		geode = { stored = 0, last = 0 }, -- plot geode: shards waiting, last accrual time
 	}
 end
 
@@ -310,7 +312,7 @@ end
 
 -- Opens one stored crystal and applies the rewards. Returns nil if there is
 -- none of that tier, otherwise { shards, material?, materialAmount?, entity?, uid? }.
-function Logic.openCrystal(rng, data, crystalId: string)
+function Logic.openCrystal(rng, data, crystalId: string, now: number?)
 	local crystal = World.CrystalById[crystalId]
 	if not crystal or (data.crystals[crystalId] or 0) < 1 then
 		return nil
@@ -318,6 +320,9 @@ function Logic.openCrystal(rng, data, crystalId: string)
 	data.crystals[crystalId] -= 1
 
 	local luck = Logic.teamBonuses(data).luck
+	if now then
+		luck *= Logic.boostMult(data, "Luck", now)
+	end
 	local result = {
 		crystal = crystalId,
 		shards = rng:NextInteger(crystal.shards[1], crystal.shards[2]),
@@ -381,6 +386,128 @@ function Logic.pay(data, cost): boolean
 		data.materials[materialId] -= amount
 	end
 	return true
+end
+
+---------------------------------------------------------------------------
+-- Shop and boosts
+---------------------------------------------------------------------------
+
+-- Multiplier from a timed boost (1 when it is not running).
+function Logic.boostMult(data, boostId: string, now: number): number
+	local endsAt = data.boosts[boostId]
+	if type(endsAt) == "number" and endsAt > now then
+		return World.BoostById[boostId].mult
+	end
+	return 1
+end
+
+function Logic.buyBoost(data, boostId: string, now: number): (boolean, string?)
+	local boost = World.BoostById[boostId]
+	if not boost then
+		return false, "Unknown boost."
+	end
+	local current = data.boosts[boostId]
+	local startsAt = if type(current) == "number" and current > now then current else now
+	if startsAt + boost.duration - now > World.MaxBoostTime then
+		return false, "That boost is already stocked up to the limit."
+	end
+	if not Logic.pay(data, { materials = { [boost.material.id] = boost.material.amount } }) then
+		return false, "You need " .. boost.material.amount .. " " .. World.Materials[boost.material.id] .. "."
+	end
+	data.boosts[boostId] = startsAt + boost.duration
+	return true, nil
+end
+
+-- You can only buy crystal tiers your own shockwave could already reach.
+function Logic.canBuyCrystal(data, crystalId: string): boolean
+	local crystal = World.CrystalById[crystalId]
+	return crystal ~= nil and Logic.stompPower(data) >= crystal.minPower
+end
+
+function Logic.buyCrystals(data, crystalId: string, amount: number): (boolean, string?)
+	local price = World.Shop.crystalPrices[crystalId]
+	if not price or amount < 1 or amount > World.Shop.maxPerPurchase or amount % 1 ~= 0 then
+		return false, "Invalid purchase."
+	end
+	if not Logic.canBuyCrystal(data, crystalId) then
+		return false, "Your shockwave is not strong enough for that crystal yet."
+	end
+	if Logic.storedCrystals(data) + amount > World.MaxStoredCrystals then
+		return false, "Crystal storage is full."
+	end
+	if not Logic.pay(data, { shards = price * amount }) then
+		return false, "Not enough shards."
+	end
+	data.crystals[crystalId] = (data.crystals[crystalId] or 0) + amount
+	return true, nil
+end
+
+-- Sells up to `amount` of a material. Returns how many were sold and the shards paid.
+function Logic.sellMaterial(data, materialId: string, amount: number): (number, number)
+	local value = World.Shop.materialValues[materialId]
+	if not value or amount < 1 or amount % 1 ~= 0 then
+		return 0, 0
+	end
+	local sold = math.min(amount, data.materials[materialId] or 0)
+	if sold < 1 then
+		return 0, 0
+	end
+	data.materials[materialId] -= sold
+	data.shards += sold * value
+	return sold, sold * value
+end
+
+---------------------------------------------------------------------------
+-- Plot geode
+---------------------------------------------------------------------------
+
+-- Total power of Entities resting at the plot (not on the team or an expedition).
+function Logic.idlePower(data): number
+	local busy = {}
+	for _, uid in ipairs(data.team) do
+		busy[uid] = true
+	end
+	for _, expedition in ipairs(data.expeditions) do
+		for _, uid in ipairs(expedition.party) do
+			busy[uid] = true
+		end
+	end
+	local power = 0
+	for uid, entity in pairs(data.entities) do
+		if not busy[uid] then
+			power += Logic.entityPower(entity)
+		end
+	end
+	return power
+end
+
+-- Shards per second the geode earns right now.
+function Logic.geodeRate(data): number
+	local stompsPerMinute = Logic.idlePower(data) / World.Plot.idlePowerPerStomp
+	return stompsPerMinute * Logic.stompShards(Logic.stompPower(data)) / 60
+end
+
+-- Adds what the geode earned since the last call (uses the current rate for
+-- the whole gap, which is also how offline time is paid out).
+function Logic.accrueGeode(data, now: number)
+	local geode = data.geode
+	if type(geode.stored) ~= "number" or type(geode.last) ~= "number" then
+		geode.stored, geode.last = 0, 0
+	end
+	local rate = Logic.geodeRate(data)
+	if geode.last > 0 and now > geode.last then
+		local elapsed = math.min(now - geode.last, World.Plot.geodeCapSeconds)
+		geode.stored = math.min(geode.stored + rate * elapsed, math.max(geode.stored, rate * World.Plot.geodeCapSeconds))
+	end
+	geode.last = now
+end
+
+function Logic.collectGeode(data, now: number): number
+	Logic.accrueGeode(data, now)
+	local amount = math.floor(data.geode.stored)
+	data.geode.stored -= amount
+	data.shards += amount
+	return amount
 end
 
 ---------------------------------------------------------------------------

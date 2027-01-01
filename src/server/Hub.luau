@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local World = require(Shared.Config.World)
 local Format = require(Shared.Format)
+local Remotes = require(script.Parent.Remotes)
 
 local Hub = {}
 
@@ -52,6 +53,72 @@ local function sign(parent: BasePart, lines: { string }, offsetY: number)
 		label.Parent = billboard
 	end
 	billboard.Parent = parent
+end
+
+Hub.part = part
+Hub.sign = sign
+
+local function buildShop(parent: Instance)
+	local origin = World.Shop.position
+	local wood = Color3.fromRGB(120, 88, 62)
+	local shop = Instance.new("Folder")
+	shop.Name = "Shop"
+
+	part({
+		Name = "Floor",
+		Size = Vector3.new(26, 1, 22),
+		Position = origin + Vector3.new(0, 0.5, 0),
+		Color = Color3.fromRGB(70, 62, 58),
+		Material = Enum.Material.WoodPlanks,
+		Parent = shop,
+	})
+	part({
+		Name = "BackWall",
+		Size = Vector3.new(1, 12, 22),
+		Position = origin + Vector3.new(-12.5, 7, 0),
+		Color = wood,
+		Material = Enum.Material.Wood,
+		Parent = shop,
+	})
+	for _, z in ipairs({ -10.5, 10.5 }) do
+		part({
+			Name = "Pillar",
+			Size = Vector3.new(1, 12, 1),
+			Position = origin + Vector3.new(12, 7, z),
+			Color = wood,
+			Material = Enum.Material.Wood,
+			Parent = shop,
+		})
+	end
+	local roof = part({
+		Name = "Roof",
+		Size = Vector3.new(28, 1, 24),
+		Position = origin + Vector3.new(0, 13.5, 0),
+		Color = Color3.fromRGB(80, 200, 255),
+		Material = Enum.Material.Metal,
+		Parent = shop,
+	})
+	sign(roof, { "SHOP", "Crystals, boosts and trade" }, 4)
+
+	local counter = part({
+		Name = "Counter",
+		Size = Vector3.new(3, 3.5, 14),
+		Position = origin + Vector3.new(-5, 2.75, 0),
+		Color = Color3.fromRGB(58, 66, 94),
+		Material = Enum.Material.Metal,
+		Parent = shop,
+	})
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = "Shop"
+	prompt.ActionText = "Browse"
+	prompt.MaxActivationDistance = 14
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = counter
+	prompt.Triggered:Connect(function(player)
+		Remotes.OpenShop:FireClient(player)
+	end)
+
+	shop.Parent = parent
 end
 
 function Hub.machinePosition(tier: number): Vector3
@@ -172,8 +239,11 @@ function Hub.build()
 	crystals.Name = "Crystals"
 	crystals.Parent = hub
 
+	buildShop(hub)
+
 	hub.Parent = Workspace
 	Hub.crystalFolder = crystals
+	Hub.folder = hub
 end
 
 return Hub
