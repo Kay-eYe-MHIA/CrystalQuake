@@ -1,125 +1,261 @@
-// HO assessment content. Item kinds:
-//   text   : free answer (typed or dictated), marked against a rubric. rub = [[label, regex], ...], max = cap.
-//   multi  : select all appropriate actions. opts = [[label, v]]; v 1 = correct, 0 = wrong, -1 = dangerous (critical error).
-//   single : one best answer. opts as above; 2 marks.
-//   triage : one vignette; a = 'red' | 'yellow' | 'green'; 1 mark.
-// Marking is simplified from common Malaysian CPG / international guidance. Assessors should review it
-// against current local protocols before use.
-const EXAM_MIN = 45;            // time limit in minutes (30–60)
+// HO assessment content: simulated patients managed in real time.
+//
+// Station fields
+//   ecg, bad/good : monitor rhythm and the vital signs at condition 0 and 100 (interpolated)
+//   c0, drift     : starting condition (0–100) and how fast it falls per simulated minute if untreated
+//   acts          : [id, tab, label, hint, options]   tabs: A assess · I investigate · T treat · C call & plan
+//       r  result text shown in the log        p  marks              by  deadline (simulated minutes) for full marks
+//       e  change in condition                 d  multiplies drift   iv  needs IV access first
+//       c  dangerous: recorded as a critical error with this text
+//       cBefore: only dangerous if that action has not been done yet (afterwards worth pAfter marks)
+//       beforeOf: full marks only if done before that action       need / needMsg: blocked until that action is done
+//       w  wrong but not dangerous (logged for the assessor, no marks)
+//   vivas         : questions from the specialist, asked after action `on` (or at handover). Typed or spoken; marked by rubric.
+//   plan          : handover options [label, v] with v 1 correct, 0 wrong, -1 dangerous
+//
+// Marking is simplified from common Malaysian CPG / international guidance. Review against local protocols before use.
+const EXAM_MIN = 55;            // overall time limit in minutes
+const EXAM_ACCESS = '1357';     // PIN candidates need to enter the assessment
 const EXAM_PIN = '2468';        // assessor PIN for the marking sheet
+const STATION_SECS = 330;       // real seconds per simulated patient
+const SIM_MIN = 40;             // simulated minutes covered by one station
+
 const EXAM = [
   {
-    id: 'stemi', title: 'Chest pain', stem: 'Encik Rosli, 54, smoker, diabetic. Central crushing chest pain for 1 hour with sweating and vomiting. HR 52, BP 92/60, SpO₂ 96% on air, RR 20. ECG: ST elevation 3 mm in II, III and aVF, ST depression in I and aVL.',
-    items: [
-      { k: 'text', q: 'Interpret the ECG. State the diagnosis, the likely culprit artery, and which additional ECG leads you would record and why.', max: 5, rub: [
-        ['Inferior STEMI', 'inferior'], ['ST elevation MI / STEMI named', 'stemi|st.?elevation (mi|myocard)|myocardial infarct'], ['Right coronary artery', 'rca|right coronary'],
-        ['Right-sided leads (V4R) for RV infarct', 'v4r|right.?sided|right ventric|rv (infarct|involve)'], ['Posterior leads V7–V9', 'v7|v8|v9|posterior'], ['Reciprocal changes recognised', 'reciprocal']] },
-      { k: 'multi', q: 'Select ALL appropriate actions in the first 10 minutes.', opts: [
-        ['Aspirin 300 mg, chewed', 1], ['Second antiplatelet (clopidogrel 300 mg or ticagrelor 180 mg)', 1], ['IV access, continuous monitoring, defibrillator at the bedside', 1],
-        ['Inform the MO/specialist now and discuss reperfusion', 1], ['Titrated IV opioid for pain with an antiemetic', 1],
-        ['Sublingual GTN, repeat every 5 minutes', -1], ['High-flow oxygen 15 L/min for everyone with chest pain', 0], ['IM diclofenac for the pain', -1], ['Wait for the troponin before treating', -1]] },
-      { k: 'text', q: 'The nearest PCI centre is 3 hours away. State your reperfusion strategy with the drug, your time target, THREE absolute contraindications, and what you do afterwards.', max: 7, rub: [
-        ['Fibrinolysis / thrombolysis', 'thromboly|fibrinoly|lysis|lyse'], ['Agent named (tenecteplase or streptokinase)', 'tenecteplase|tnk|streptokinase|alteplase'], ['Door-to-needle within 30 minutes', '30 ?min|thirty min|door.?to.?needle'],
-        ['Contraindication: previous intracranial haemorrhage', 'intracranial (ha?emorr|bleed)|ich\\b|ha?emorrhagic stroke'], ['Contraindication: recent ischaemic stroke', 'isch(a)?emic stroke|stroke (within|in the last|<)|recent stroke'],
-        ['Contraindication: active bleeding / bleeding diathesis', 'active bleed|bleeding diathesis|active internal'], ['Contraindication: suspected aortic dissection', 'dissection'],
-        ['Contraindication: intracranial tumour / AVM / recent head injury', 'neoplasm|tumou?r|avm|malformation|head (trauma|injury)'],
-        ['Assess for failed lysis (ST resolution < 50% at 60–90 min)', 'st resolution|50 ?%|failed|rescue'], ['Transfer for PCI (pharmaco-invasive / rescue)', 'pharmaco.?invasive|transfer|rescue pci|angiogra|pci']] },
-      { k: 'single', u: 'Twenty minutes later: BP 78/50, HR 48, JVP raised, lungs clear. V4R shows ST elevation.', q: 'What is the most appropriate next step?', opts: [
-        ['Cautious IV fluid boluses (250 ml aliquots), reassess; atropine for the bradycardia', 1], ['Start a GTN infusion', -1], ['IV frusemide 40 mg', -1], ['IV morphine 10 mg', 0]] },
+    id: 'stemi', title: 'Chest pain', ecg: 'stemi', c0: 62, drift: 1.0,
+    stem: 'Encik Rosli, 54, smoker, diabetic. Central crushing chest pain for 1 hour with sweating and vomiting. Triage: HR 52, BP 92/60, SpO₂ 96% on air. Brought straight to Zon Merah.',
+    bad: { hr: 38, sbp: 66, dbp: 40, rr: 28, spo2: 88, t: 36.6, gcs: 11 }, good: { hr: 62, sbp: 110, dbp: 68, rr: 18, spo2: 98, t: 36.8, gcs: 15 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', 'ECG, SpO₂, NIBP', { p: 1, by: 5 }],
+      ['hx', 'A', 'Focused history', 'Pain, risk factors, bleeding risk', { p: 2, r: 'Pain started 1 hour ago at rest, radiating to the jaw. No previous stroke, no bleeding, no recent surgery or trauma, not on anticoagulants. No sildenafil. No drug allergy.' }],
+      ['exam', 'A', 'Examine', 'JVP, heart, lungs, pulses', { p: 1, r: 'JVP raised. Lungs clear. Heart sounds normal, no murmur. Pulses equal in both arms. Cold peripheries.' }],
+      ['ecg', 'I', '12-lead ECG', 'Within 10 minutes', { p: 2, by: 10, r: '12-lead ECG: sinus bradycardia 52. ST elevation 3 mm in II, III, aVF. ST depression in I, aVL.' }],
+      ['rv', 'I', 'Right-sided + posterior leads', 'V4R, V7–V9', { p: 2, need: 'ecg', needMsg: 'Do the 12-lead first.', r: 'V4R: ST elevation 1.5 mm. V7–V9: no ST elevation.' }],
+      ['bloods', 'I', 'Bloods', 'FBC, renal, troponin, coag, glucose', { p: 1, iv: 1, r: 'Sent. Glucose 13.2. Troponin will take 1 hour.' }],
+      ['cxr', 'I', 'Portable chest X-ray', '', { p: 1, r: 'Normal mediastinum, clear lung fields.' }],
+      ['iv', 'T', 'IV access', 'Two cannulas', { p: 1, by: 8 }],
+      ['asp', 'T', 'Aspirin 300 mg', 'Chewed', { p: 2, by: 10 }],
+      ['p2y', 'T', 'Clopidogrel 300 mg', 'or ticagrelor 180 mg', { p: 2, by: 15 }],
+      ['o2', 'T', 'High-flow oxygen', '15 L/min', { w: 'Oxygen given with SpO₂ 96% — not indicated' }],
+      ['gtn', 'T', 'Sublingual GTN', 'Repeat every 5 min', { c: 'GTN given in an inferior STEMI with RV involvement and hypotension', e: -25, r: 'BP drops sharply after GTN!' }],
+      ['morph', 'T', 'IV morphine, titrated', 'With antiemetic', { p: 1, iv: 1 }],
+      ['fluid', 'T', 'IV fluid 250 ml bolus', 'Reassess after each', { p: 2, iv: 1, e: 12, d: 0.6, r: 'BP improves after the bolus.' }],
+      ['atro', 'T', 'Atropine 0.6 mg IV', 'For bradycardia', { p: 1, iv: 1, e: 5 }],
+      ['frus', 'T', 'IV frusemide 40 mg', '', { c: 'Diuretic given to a preload-dependent RV infarct', e: -15, iv: 1 }],
+      ['bb', 'T', 'IV metoprolol', '', { c: 'Beta-blocker given with bradycardia and hypotension', e: -20, iv: 1 }],
+      ['nsaid', 'T', 'IM diclofenac', '', { c: 'NSAID (and IM injection) given in STEMI', e: -5 }],
+      ['lysis', 'T', 'Thrombolysis', 'Tenecteplase, weight-based', { p: 4, by: 30, iv: 1, need: 'ecg', needMsg: 'You have no ECG diagnosis yet.', e: 20, d: 0.3, cBefore: 'hx', cOnly: 'Thrombolysed without checking for contraindications', r: 'Tenecteplase given. Time noted.' }],
+      ['hep', 'T', 'Enoxaparin', 'Adjunct anticoagulation', { p: 1, iv: 1 }],
+      ['pads', 'T', 'Defibrillator at bedside', 'Pads ready', { p: 1 }],
+      ['senior', 'C', 'Inform MO / specialist', 'Discuss reperfusion', { p: 2, by: 15, r: 'Specialist: "Nearest PCI centre is 3 hours away. What is your plan?"' }],
+      ['pci', 'C', 'Call the PCI centre', 'Arrange transfer after lysis', { p: 2 }],
+      ['wait', 'C', 'Wait for troponin', 'Before deciding treatment', { c: 'Reperfusion delayed to wait for troponin', e: -15 }],
+      ['ccu', 'C', 'Refer CCU / medical', 'Admission', { p: 1 }],
+    ],
+    vivas: [
+      { on: 'ecg', q: 'Specialist on the phone: "Interpret the ECG for me. What is the diagnosis, which artery, and what other leads do you want?"', max: 4, rub: [
+        ['Inferior STEMI', 'inferior'], ['STEMI named', 'stemi|st.?elevation (mi|myocard)|myocardial infarct'], ['Right coronary artery', 'rca|right coronary'], ['Right-sided leads (V4R) for RV infarct', 'v4r|right.?sided|right ventric|rv '], ['Posterior leads V7–V9', 'v7|v8|v9|posterior'], ['Reciprocal changes', 'reciprocal']] },
+      { on: 'senior', q: 'Specialist: "PCI is 3 hours away. Tell me your reperfusion plan, your time target, THREE absolute contraindications you have excluded, and what happens afterwards."', max: 6, rub: [
+        ['Fibrinolysis / thrombolysis', 'thromboly|fibrinoly|lysis|lyse'], ['Agent named', 'tenecteplase|tnk|streptokinase|alteplase'], ['Door-to-needle within 30 minutes', '30 ?min|thirty|door.?to.?needle'],
+        ['Previous intracranial haemorrhage', 'intracranial (ha?emorr|bleed)|\\bich\\b|ha?emorrhagic stroke'], ['Recent ischaemic stroke', 'isch(a)?emic stroke|recent stroke|stroke (within|in the last)'], ['Active bleeding / bleeding diathesis', 'active bleed|bleeding diathesis|active internal'], ['Aortic dissection', 'dissection'], ['Intracranial tumour / AVM / recent head injury', 'neoplasm|tumou?r|avm|malformation|head (trauma|injury)'],
+        ['Check for failed lysis (ST resolution < 50%)', 'st resolution|50 ?%|failed|rescue'], ['Transfer for PCI (pharmaco-invasive)', 'pharmaco.?invasive|transfer|rescue pci|angiogra|pci']] }],
+    plan: [['CCU after thrombolysis, with transfer for PCI arranged', 1], ['General medical ward, repeat ECG tomorrow', -1], ['Observe in Zon Kuning until the troponin is back', -1], ['Discharge with a cardiology clinic appointment', -1]],
+  },
+  {
+    id: 'trauma', title: 'Polytrauma', ecg: 'stach', c0: 46, drift: 2.3,
+    stem: 'Aiman, 28, motorcyclist hit by a car at high speed, brought in by ambulance on a spinal board. Agitated and gasping. Triage: RR 36, SpO₂ 84% on a non-rebreather mask, HR 135, BP 80/50.',
+    bad: { hr: 165, sbp: 48, dbp: 28, rr: 46, spo2: 68, t: 35.4, gcs: 5 }, good: { hr: 104, sbp: 106, dbp: 66, rr: 22, spo2: 97, t: 36.2, gcs: 14 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', '', { p: 1, by: 4 }],
+      ['primary', 'A', 'Primary survey', 'c-ABCDE', { p: 2, by: 5, r: 'A: talking, airway patent. B: trachea deviated to the LEFT, right chest hyper-resonant with NO breath sounds, neck veins distended. C: HR 135, BP 80/50, pelvis tender and unstable, abdomen tender. D: GCS 13, pupils equal. E: right thigh swollen.' }],
+      ['hx', 'A', 'AMPLE history', 'From the ambulance crew', { p: 1, r: 'Hit on the right side, thrown 5 metres. Helmet on. No known illness, no allergies. Last meal 3 hours ago.' }],
+      ['spring', 'A', 'Spring the pelvis again', 'Re-check stability', { w: 'Repeated pelvic springing — dislodges clot', e: -5 }],
+      ['efast', 'I', 'eFAST', 'Bedside ultrasound', { p: 2, r: 'eFAST: free fluid in Morison\'s pouch. No pericardial effusion.' }],
+      ['bloods', 'I', 'Bloods + GXM', 'FBC, coag, VBG, 6 units', { p: 1, iv: 1, r: 'Sent. VBG: pH 7.18, lactate 6.8, Hb 9.4.' }],
+      ['cxr', 'I', 'Chest X-ray', '', { p: 1, cBefore: 'decomp', c: 'Chest decompression delayed for a chest X-ray', e: -18, r: 'CXR: right lung re-expanded, chest tube in position, multiple right rib fractures.' }],
+      ['pelx', 'I', 'Pelvic X-ray', '', { p: 1, r: 'Open-book pelvic fracture.' }],
+      ['ct', 'I', 'Whole-body CT now', '', { c: 'Haemodynamically unstable patient sent to CT', e: -28, r: 'He deteriorates in the scanner corridor.' }],
+      ['o2', 'T', 'High-flow O₂ + C-spine', 'Collar and blocks', { p: 2, by: 5, e: 3 }],
+      ['decomp', 'T', 'Decompress right chest', 'Needle / finger thoracostomy', { p: 4, by: 6, e: 26, d: 0.45, r: 'Hiss of air. SpO₂ climbing, trachea returning to the midline.' }],
+      ['ctube', 'T', 'Chest tube, right', '5th ICS, underwater seal', { p: 2, need: 'decomp', needMsg: 'He needs immediate decompression first.', e: 5, r: 'Chest tube in, swinging and bubbling. 200 ml blood.' }],
+      ['rsi', 'T', 'Intubate + ventilate', 'RSI', { cBefore: 'decomp', c: 'Positive-pressure ventilation before decompressing a tension pneumothorax', e: -30, r: 'Intubated.' }],
+      ['iv', 'T', 'Two large-bore IV', '', { p: 1, by: 6 }],
+      ['binder', 'T', 'Pelvic binder', 'At the greater trochanters', { p: 2, by: 15, e: 8, d: 0.8 }],
+      ['blood', 'T', 'Blood: activate MTP', 'O-neg, 1:1:1', { p: 3, by: 20, iv: 1, e: 16, d: 0.6, r: 'Safe-O blood running through the rapid infuser.' }],
+      ['txa', 'T', 'Tranexamic acid 1 g', 'Within 3 hours', { p: 2, by: 25, iv: 1 }],
+      ['saline', 'T', '2 L saline, fast', '', { w: 'Large-volume crystalloid — worsens coagulopathy', e: -6, iv: 1 }],
+      ['analg', 'T', 'IV fentanyl, titrated', '', { p: 1, iv: 1 }],
+      ['splint', 'T', 'Splint the femur', 'Traction splint', { p: 1 }],
+      ['warm', 'T', 'Warm the patient', 'Blankets, warm fluids', { p: 1 }],
+      ['team', 'C', 'Activate trauma team', 'Call senior help', { p: 2, by: 5 }],
+      ['surg', 'C', 'Surgical + ortho referral', 'Urgent, to the bedside', { p: 3, by: 30, r: 'Surgeon: "On my way. Is he stable enough for CT?"' }],
+      ['ot', 'C', 'Alert theatre + anaesthetist', '', { p: 1 }],
+    ],
+    vivas: [
+      { on: 'decomp', q: 'MO: "Talk me through that. Where exactly do you decompress, with what, and what is the definitive procedure and its landmarks?"', max: 5, rub: [
+        ['Needle or finger thoracostomy', 'needle|finger|thoracostomy'], ['2nd ICS mid-clavicular or 4th/5th ICS anterior/mid-axillary', '2nd|second|4th|5th|fourth|fifth'], ['Line named', 'mid.?clavicular|axillary'], ['Large-bore cannula (14/16 G)', '14 ?g|16 ?g|large.?bore'],
+        ['Chest tube / intercostal drain', 'chest (tube|drain)|intercostal (drain|catheter)|\\bctd\\b|\\bicd\\b'], ['Safe triangle', 'safe triangle|pectoralis|latissimus'], ['Underwater seal', 'underwater|seal'], ['Reassess / repeat chest X-ray', 're.?assess|repeat|cxr|x.?ray']] },
+      { on: 'surg', q: 'Surgeon: "BP is still 80 systolic after decompression. Where could he be bleeding from, and what is your resuscitation plan? CT or theatre?"', max: 6, rub: [
+        ['Sources: chest, abdomen, pelvis, long bones, external', 'abdom|long bone|femur|external|retroperiton|chest|h(a)?emothorax|pelvi'], ['eFAST', 'e?fast\\b|ultrasound'], ['Pelvic binder', 'binder'],
+        ['Blood products early / MTP', 'massive transfusion|mtp|packed cell|prbc|blood|o.?neg|safe.?o'], ['Balanced ratio 1:1:1', '1 ?: ?1|ffp|platelet'], ['Tranexamic acid', 'tranexamic|txa'], ['Permissive hypotension / limit crystalloid', 'permissive|limit|avoid (excess|large|crystalloid)'],
+        ['Theatre, not CT, because he is unstable', 'theatre|laparotomy|\\bot\\b|operat|not (for )?ct|no ct|unstable']] }],
+    plan: [['Straight to theatre for damage-control laparotomy', 1], ['CT to grade the injuries, then decide', -1], ['Orthopaedic ward for pelvic fixation tomorrow', -1], ['Observe in Zon Kuning with serial examinations', -1]],
+  },
+  {
+    id: 'sepsis', title: 'Fever and confusion', ecg: 'stach', c0: 56, drift: 1.3,
+    stem: 'Puan Halimah, 67, diabetic. Two days of fever and vomiting; confused since this morning. Triage: T 39.2 °C, HR 124, BP 82/48, RR 28, SpO₂ 92% on air.',
+    bad: { hr: 152, sbp: 56, dbp: 30, rr: 38, spo2: 84, t: 39.8, gcs: 8 }, good: { hr: 98, sbp: 106, dbp: 62, rr: 20, spo2: 97, t: 38.2, gcs: 15 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', '', { p: 1, by: 5 }],
+      ['hx', 'A', 'History from daughter', '', { p: 1, r: 'Fever, vomiting, left loin pain and burning urine for 2 days. On metformin. No drug allergy. Normally independent.' }],
+      ['exam', 'A', 'Examine', 'Source hunt', { p: 2, r: 'GCS 13 (E3 V4 M6). Dry, CRT 4 s. Chest clear. Left renal angle very tender. No neck stiffness, no rash, no wounds.' }],
+      ['gluc', 'A', 'Capillary glucose', '', { p: 1, r: 'Glucose 19.4 mmol/L, ketones 0.4.' }],
+      ['lact', 'I', 'VBG + lactate', '', { p: 2, by: 15, r: 'pH 7.29, HCO₃ 16, lactate 4.6 mmol/L.' }],
+      ['cult', 'I', 'Blood cultures ×2', 'Before antibiotics', { p: 2, beforeOf: 'abx', r: 'Two sets taken.' }],
+      ['urine', 'I', 'Urine dipstick + culture', '', { p: 1, r: 'Leucocytes 3+, nitrite positive, blood 2+.' }],
+      ['bloods', 'I', 'FBC, renal, LFT, CRP', '', { p: 1, iv: 1, r: 'WCC 22.4, platelets 98, creatinine 210, CRP 280.' }],
+      ['cxr', 'I', 'Chest X-ray', '', { p: 1, r: 'Clear lung fields.' }],
+      ['usg', 'I', 'Bedside ultrasound KUB', '', { p: 2, r: 'Left hydronephrosis with a 9 mm stone at the pelvi-ureteric junction.' }],
+      ['ctb', 'I', 'CT brain', 'For the confusion', { w: 'CT brain ordered before resuscitation — confusion is from sepsis' }],
+      ['o2', 'T', 'Oxygen', 'Target SpO₂ ≥ 94%', { p: 1, e: 3 }],
+      ['iv', 'T', 'IV access', 'Two cannulas', { p: 1, by: 8 }],
+      ['fluid', 'T', 'Crystalloid 30 ml/kg', 'Boluses, reassess', { p: 3, by: 20, iv: 1, e: 15, d: 0.7, r: 'After 30 ml/kg: MAP 55, lactate 5.8, urine output 10 ml in the last hour.' }],
+      ['abx', 'T', 'Broad-spectrum IV antibiotics', 'Within the first hour', { p: 3, by: 25, iv: 1, e: 10, d: 0.6 }],
+      ['norad', 'T', 'Noradrenaline infusion', 'Target MAP ≥ 65', { p: 3, iv: 1, need: 'fluid', needMsg: 'She has had no fluid resuscitation yet.', e: 16, d: 0.6, r: 'MAP rising to 66 on noradrenaline.' }],
+      ['cath', 'T', 'Urinary catheter', 'Hourly urine output', { p: 1 }],
+      ['insulin', 'T', 'Insulin infusion', 'Per protocol', { p: 1, iv: 1 }],
+      ['frus', 'T', 'IV frusemide', 'To improve urine output', { c: 'Diuretic given in septic shock', e: -15, iv: 1 }],
+      ['hydro', 'T', 'IV hydrocortisone', 'As first treatment', { w: 'Steroid given before fluids and vasopressor' }],
+      ['senior', 'C', 'Inform MO / specialist', '', { p: 2, by: 15 }],
+      ['uro', 'C', 'Urology referral', 'Decompress the kidney', { p: 3, need: 'usg', needMsg: 'Urology: "What does the imaging show?"', r: 'Urology will take her for an urgent nephrostomy.' }],
+      ['icu', 'C', 'Refer ICU / HDU', '', { p: 2 }],
+    ],
+    vivas: [
+      { on: 'exam', q: 'MO: "What is her qSOFA and how did you get it? What do you think is going on, and from where?"', max: 4, rub: [
+        ['qSOFA 3', 'qsofa.{0,12}3|3 ?/ ?3|score (of|is|=)? ?3|three'], ['Respiratory rate ≥ 22', '\\brr\\b|resp'], ['Systolic BP ≤ 100', 'sbp|systolic|\\bbp\\b|blood pressure|hypotens'], ['Altered mentation', 'gcs|confus|mental|mentation|conscious'], ['Sepsis / septic shock', 'sepsis|septic'], ['Urinary source', 'urin|uti|pyelo|urosepsis|kidney']] },
+      { on: 'fluid', q: 'Specialist: "She has had 30 ml/kg and the MAP is 55 with lactate 5.8. What do you call this, and what are your next steps?"', max: 5, rub: [
+        ['Septic shock', 'septic shock'], ['Noradrenaline first line', 'noradrenalin|norepinephrin|norad'], ['Target MAP ≥ 65', '65'], ['Repeat lactate', 'lactate'], ['Source control (imaging, drainage, urology)', 'source|ultrasound|\\bct\\b|obstruct|drain|urolog|nephrostomy'],
+        ['ICU / HDU', 'icu|hdu|intensive|critical care'], ['Hydrocortisone if refractory', 'hydrocort|steroid'], ['Central / arterial line', 'central|cvl|cvc|arterial|art line']] }],
+    plan: [['ICU/HDU, with urgent urological drainage', 1], ['General medical ward on IV antibiotics', 0], ['Discharge on oral antibiotics, clinic review', -1], ['Keep in Zon Kuning until the cultures are back', -1]],
+  },
+  {
+    id: 'nf', title: 'Painful leg', ecg: 'stach', c0: 60, drift: 1.1,
+    stem: 'Mr Ganesan, 55, poorly controlled diabetes. Left leg pain for 2 days after a small scratch, now screaming with pain. Triage: T 38.8 °C, HR 120, BP 95/60, SpO₂ 96%.',
+    bad: { hr: 150, sbp: 58, dbp: 34, rr: 34, spo2: 88, t: 39.9, gcs: 10 }, good: { hr: 100, sbp: 110, dbp: 66, rr: 20, spo2: 97, t: 38.4, gcs: 15 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', '', { p: 1, by: 5 }],
+      ['hx', 'A', 'History', '', { p: 1, r: 'Scratched his shin on a gate 3 days ago. Pain is "the worst ever" and spreading by the hour. Diabetes for 10 years, misses his insulin. Ate 2 hours ago.' }],
+      ['exam', 'A', 'Examine the leg', 'Look, feel, compare', { p: 2, by: 10, r: 'Left calf tense and swollen. Dusky purple skin, haemorrhagic bullae, crepitus on palpation. Skin over the shin is numb. Pain far out of proportion. Erythema has passed the line drawn at the clinic 2 hours ago. Foot pulses present.' }],
+      ['mark', 'A', 'Mark the margin + time', '', { p: 1 }],
+      ['gluc', 'A', 'Capillary glucose + ketones', '', { p: 1, r: 'Glucose 24.8 mmol/L, ketones 3.1.' }],
+      ['bloods', 'I', 'FBC, CRP, renal, CK', 'For risk scoring', { p: 2, iv: 1, r: 'WCC 26, Hb 10.8, sodium 128, creatinine 190, glucose 24, CRP 310.' }],
+      ['vbg', 'I', 'VBG + lactate', '', { p: 1, r: 'pH 7.21, HCO₃ 12, lactate 4.2.' }],
+      ['cult', 'I', 'Blood cultures', 'Before antibiotics', { p: 1, beforeOf: 'abx' }],
+      ['xr', 'I', 'X-ray of the leg', '', { p: 1, r: 'Gas tracking along the soft-tissue planes. No fracture.' }],
+      ['mri', 'I', 'MRI, refer after the report', '', { c: 'Surgical referral delayed for MRI', e: -16 }],
+      ['dopp', 'I', 'Doppler for DVT', '', { w: 'Doppler ordered — this is not a DVT' }],
+      ['iv', 'T', 'IV access', '', { p: 1, by: 8 }],
+      ['fluid', 'T', 'IV crystalloid resuscitation', '', { p: 2, by: 20, iv: 1, e: 12, d: 0.8 }],
+      ['abx', 'T', 'Broad-spectrum IV antibiotics', 'Including clindamycin', { p: 3, by: 25, iv: 1, e: 8, d: 0.75 }],
+      ['analg', 'T', 'IV morphine, titrated', '', { p: 1, iv: 1 }],
+      ['insulin', 'T', 'Insulin infusion', 'DKA protocol', { p: 2, iv: 1, e: 5 }],
+      ['nbm', 'T', 'Nil by mouth, consent, GXM', 'Prepare for theatre', { p: 1 }],
+      ['oral', 'T', 'Oral cloxacillin', '', { c: 'Oral antibiotics for a necrotising infection', e: -10 }],
+      ['incise', 'T', 'Incise the bullae', 'At the bedside', { w: 'Bedside incision of bullae instead of surgical referral' }],
+      ['senior', 'C', 'Inform MO / specialist', '', { p: 2, by: 15 }],
+      ['surg', 'C', 'URGENT ortho / surgical referral', 'Debridement tonight', { p: 4, by: 20, e: 10, d: 0.6, r: 'Orthopaedic MO: "How sure are you? Should we wait for the LRINEC score?"' }],
+      ['anaes', 'C', 'Inform anaesthetist + theatre', '', { p: 1 }],
+      ['icu', 'C', 'Refer ICU / HDU', 'Post-operative bed', { p: 1 }],
+    ],
+    vivas: [
+      { on: 'exam', q: 'MO: "What is your diagnosis, and what makes you say it is not just cellulitis?"', max: 5, rub: [
+        ['Necrotising fasciitis', 'necroti[sz]ing|nec ?fasc|\\bnf\\b|fasciitis'], ['Pain out of proportion', 'out of proportion|severe pain|disproportion'], ['Haemorrhagic bullae', 'bulla|blister'], ['Crepitus / gas', 'crepit|gas'], ['Dusky skin / necrosis', 'dusky|necros|purpl|discolo'],
+        ['Rapid progression', 'rapid|progress|spread'], ['Systemic toxicity', 'toxic|sepsis|septic|tachy|hypotens|shock'], ['Skin anaesthesia / tense oedema', 'tense|woody|an(a)?esthesia|numb']] },
+      { on: 'surg', q: 'Orthopaedic MO: "Tell me about the LRINEC score — what goes into it, how do you read it, and should we wait for it before operating?"', max: 5, rub: [
+        ['CRP', 'crp|c.?reactive'], ['White cell count', 'wcc|wbc|white|twc|leu[ck]ocyte'], ['Haemoglobin', 'h(a)?emoglobin|\\bhb\\b'], ['Sodium', 'sodium|\\bna\\b'], ['Creatinine', 'creatinine'], ['Glucose', 'glucose|sugar'],
+        ['≥ 6 suspicious, ≥ 8 high risk', '\\b6\\b|\\b8\\b|six|eight'], ['Do not wait — clinical diagnosis, a low score does not exclude it', 'not (wait|exclude|rule|delay)|clinical|don.?t wait|no need|should ?n.?t|cannot']] }],
+    plan: [['Emergency theatre tonight for radical debridement', 1], ['Medical ward, IV antibiotics, review in 48 hours', -1], ['MRI first, operate if confirmed', -1], ['Discharge with oral antibiotics and daily dressing', -1]],
+  },
+  {
+    id: 'ugib', title: 'Vomiting blood', ecg: 'stach', c0: 46, drift: 1.8,
+    stem: 'Mr Lee, 49, heavy alcohol use. Three large fresh haematemeses (about 1 litre) and black stool today. Vomits blood again as he is wheeled in. Triage: HR 130, BP 78/40, RR 24, drowsy.',
+    bad: { hr: 165, sbp: 48, dbp: 26, rr: 36, spo2: 80, t: 35.8, gcs: 5 }, good: { hr: 100, sbp: 102, dbp: 60, rr: 20, spo2: 97, t: 36.4, gcs: 14 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', '', { p: 1, by: 4 }],
+      ['hx', 'A', 'History from wife', '', { p: 1, r: 'Drinks daily for 20 years. Banding of varices in 2022, defaulted follow-up. No NSAIDs, no blood thinners.' }],
+      ['exam', 'A', 'Examine', '', { p: 1, r: 'Jaundiced, spider naevi, ascites, splenomegaly. Melaena on rectal examination. GCS 13, drowsy. Blood pooling in the mouth.' }],
+      ['airway', 'A', 'Airway: left lateral + suction', 'Call for airway help', { p: 2, by: 8, e: 5 }],
+      ['bloods', 'I', 'FBC, coag, renal, LFT, GXM', '6 units', { p: 2, by: 10, iv: 1, r: 'Hb 6.1, platelets 58, INR 2.1, urea 18, bilirubin 86.' }],
+      ['vbg', 'I', 'VBG + lactate', '', { p: 1, r: 'pH 7.24, lactate 6.2.' }],
+      ['cxr', 'I', 'Erect chest X-ray', '', { w: 'Sent a shocked patient for an erect chest X-ray' }],
+      ['iv', 'T', 'Two large-bore IV', '', { p: 2, by: 5 }],
+      ['blood', 'T', 'Transfuse now; activate MTP', 'Do not wait for the Hb', { p: 3, by: 15, iv: 1, e: 18, d: 0.6, r: 'Safe-O blood running.' }],
+      ['saline', 'T', '3 L saline, target SBP 120', '', { c: 'Over-resuscitation with crystalloid in a variceal bleed', e: -10, iv: 1, r: 'He vomits a large amount of fresh blood again.' }],
+      ['terli', 'T', 'Terlipressin 2 mg IV', 'or octreotide', { p: 3, by: 20, iv: 1, e: 10, d: 0.7 }],
+      ['abx', 'T', 'Ceftriaxone 1 g IV', '', { p: 2, iv: 1 }],
+      ['ppi', 'T', 'IV pantoprazole', '', { p: 1, iv: 1 }],
+      ['ffp', 'T', 'FFP, platelets, vitamin K', 'Correct coagulopathy', { p: 2, iv: 1, need: 'bloods', needMsg: 'No coagulation result yet.', e: 6 }],
+      ['ett', 'T', 'Intubate', 'Airway protection', { p: 2, e: 5, r: 'Intubated by the anaesthetic MO. Airway secure.' }],
+      ['bb', 'T', 'Oral propranolol', 'Lower portal pressure', { c: 'Beta-blocker given during an acute bleed with shock', e: -20 }],
+      ['ngt', 'T', 'NG tube + iced lavage', '', { w: 'Iced gastric lavage — no benefit' }],
+      ['txa', 'T', 'Tranexamic acid', '', { w: 'Tranexamic acid in GI bleeding — no proven benefit' , iv: 1 }],
+      ['senior', 'C', 'Inform MO / specialist', '', { p: 2, by: 10 }],
+      ['ogds', 'C', 'Urgent endoscopy referral', 'Surgical / gastro on call', { p: 3, by: 25, r: 'Gastro MO: "What is his risk score? When do you want the scope, and what if he keeps bleeding?"' }],
+      ['icu', 'C', 'Refer ICU / HDU', '', { p: 1 }],
+    ],
+    vivas: [
+      { on: 'blood', q: 'MO: "What are your transfusion targets here, and how will you correct his coagulopathy?"', max: 4, rub: [
+        ['Restrictive Hb target 7–8 g/dL', '\\b7\\b|\\b8\\b|70|80|restrictive'], ['Avoid over-transfusion (portal pressure, rebleeding)', 'over.?transfus|portal|rebleed|avoid (excess|over)'], ['Platelets if < 50', 'platelet'], ['FFP / cryoprecipitate for INR > 1.5', 'ffp|fresh frozen|cryo|fibrinogen|inr'], ['Vitamin K', 'vitamin k|vit k'], ['Calcium', 'calcium']] },
+      { on: 'ogds', q: 'Gastro MO: "Give me a risk score, tell me when you want the endoscopy, and what are the options if the bleeding cannot be controlled?"', max: 5, rub: [
+        ['Glasgow-Blatchford / Rockall', 'blatchford|gbs|rockall|aims65'], ['After resuscitation, within 12 hours for varices', '12 ?h|twelve|24 ?h|after resus|within|urgent'], ['Band ligation', 'band|ligation|evl'], ['Balloon tamponade (Sengstaken-Blakemore)', 'sengstaken|blakemore|balloon|tamponade|minnesota'], ['Intubate first', 'intubat'], ['TIPS / interventional radiology', 'tips|shunt|radiolog|emboli'], ['Surgery / ICU', 'surg|icu|hdu']] }],
+    plan: [['ICU/HDU, endoscopy as soon as he is resuscitated', 1], ['General ward, endoscopy on tomorrow\'s list', -1], ['Zon Kuning for observation, repeat Hb in 6 hours', -1], ['Discharge with a PPI', -1]],
+  },
+  {
+    id: 'triage', title: 'Triage counter', kind: 'triage', secs: 15,
+    stem: 'You are covering the primary triage counter during a busy evening. Patients arrive one after another. You have 15 seconds each to send them to Zon Merah (critical), Zon Kuning (semi-critical) or Zon Hijau (non-critical).',
+    cases: [
+      ['60-year-old man, chest pain for 30 minutes, sweaty and pale. HR 110, BP 85/50.', 'red'],
+      ['25-year-old woman twisted her ankle playing futsal. Walks in limping. Vital signs normal.', 'green'],
+      ['8-year-old with asthma. Speaks in phrases, RR 36, SpO₂ 93% on air, alert.', 'yellow'],
+      ['35-year-old man fell 3 metres from a ladder. GCS 15, vital signs normal, deformed forearm, back pain.', 'yellow'],
+      ['70-year-old woman found unresponsive. GCS 6, snoring respiration.', 'red'],
+      ['30-year-old woman, fever and runny nose for 3 days, eating and drinking. T 37.9 °C, other vital signs normal.', 'green'],
+      ['45-year-old man, known epilepsy, still fitting on arrival after 10 minutes.', 'red'],
+      ['65-year-old man unable to pass urine since morning, severe suprapubic pain. HR 96, BP 150/90.', 'yellow'],
     ],
   },
   {
-    id: 'trauma', title: 'Polytrauma', stem: 'Aiman, 28, motorcyclist hit by a car at high speed. Agitated, RR 36, SpO₂ 84% on a non-rebreather mask, HR 135, BP 80/50, GCS 13. Trachea deviated to the left, right chest hyper-resonant with no breath sounds, neck veins distended. Pelvis tender and unstable.',
-    items: [
-      { k: 'multi', q: 'Select ALL actions you would do immediately in the primary survey.', opts: [
-        ['Call the trauma team / senior help', 1], ['Cervical spine protection and high-flow oxygen', 1], ['Immediate decompression of the right chest', 1], ['Two large-bore IV lines, bloods including GXM', 1], ['Apply a pelvic binder', 1],
-        ['Chest X-ray to confirm before decompressing', -1], ['Intubate and ventilate first, then deal with the chest', -1], ['Send for whole-body CT now', -1], ['Log-roll and spring the pelvis repeatedly to check stability', 0]] },
-      { k: 'text', q: 'Describe how you decompress this chest and the definitive procedure that follows. Give the anatomical landmarks.', max: 6, rub: [
-        ['Needle or finger decompression named', 'needle|finger thoraco|thoracostomy|decompress'], ['Site: 2nd ICS mid-clavicular line or 4th/5th ICS anterior/mid-axillary', '2nd|second|4th|5th|fourth|fifth'],
-        ['Line named (mid-clavicular / mid- or anterior axillary)', 'mid.?clavicular|axillary'], ['Large-bore cannula (14/16 G)', '14 ?g|16 ?g|large.?bore|14g|16g'],
-        ['Chest tube / intercostal drain', 'chest (tube|drain)|intercostal (drain|catheter)|ctd|icd'], ['Safe triangle / 5th ICS anterior to mid-axillary line', 'safe triangle|5th|fifth'],
-        ['Underwater seal', 'underwater|seal'], ['Reassess and repeat chest X-ray', 're.?assess|repeat|cxr|x.?ray']] },
-      { k: 'text', u: 'After decompression SpO₂ is 96% but BP is still 80/50, HR 140.', q: 'List the possible sources of bleeding and outline your haemorrhage control and resuscitation plan.', max: 7, rub: [
-        ['Sources: chest, abdomen, pelvis, long bones, external', 'abdom|long bone|femur|external|retroperiton|chest|h(a)?emothorax'], ['eFAST', 'e?fast\\b|ultrasound'], ['Pelvic binder', 'binder'],
-        ['Blood products early / massive transfusion protocol', 'massive transfusion|mtp|packed cell|prbc|blood (product|transfus)|o.?neg|safe.?o|whole blood'], ['Balanced ratio 1:1:1', '1 ?: ?1|ffp|platelet'],
-        ['Tranexamic acid 1 g within 3 hours', 'tranexamic|txa'], ['Permissive hypotension / limit crystalloid', 'permissive|limit(ed)? (crystalloid|fluid)|avoid (excess|large)'],
-        ['Early surgical / orthopaedic / interventional radiology involvement', 'surg|ortho|laparotomy|theatre|\\bot\\b|angio|emboli'], ['Prevent hypothermia, correct calcium', 'warm|hypotherm|calcium']] },
-      { k: 'single', u: 'eFAST shows free fluid in Morison\'s pouch. BP 74/40 after two units of blood.', q: 'What is the right decision?', opts: [
-        ['Emergency laparotomy — he is too unstable for CT', 1], ['CT abdomen with contrast to grade the injury', -1], ['Two more litres of saline, then review', 0], ['Admit to the ward for serial abdominal examination', -1]] },
+    id: 'dengue', title: 'Day 5 of fever', ecg: 'stach', c0: 58, drift: 1.2,
+    stem: 'Cik Mei Ling, 26, 55 kg. Fever for 5 days, afebrile since last night. Now vomiting, abdominal pain and too weak to walk. Triage: HR 118, BP 100/85, T 36.9 °C. NS1 positive at the clinic on day 2.',
+    bad: { hr: 152, sbp: 68, dbp: 58, rr: 32, spo2: 90, t: 36.2, gcs: 10 }, good: { hr: 94, sbp: 106, dbp: 68, rr: 20, spo2: 98, t: 36.8, gcs: 15 },
+    acts: [
+      ['mon', 'A', 'Monitor + vital signs', '', { p: 1, by: 5 }],
+      ['hx', 'A', 'History', '', { p: 1, r: 'Day 5 of illness. Vomited six times today, constant abdominal pain, very lethargic. Last passed urine 10 hours ago. No bleeding noticed. Several dengue cases on her street.' }],
+      ['exam', 'A', 'Examine', 'Perfusion, abdomen, chest', { p: 2, by: 10, r: 'Cold hands, CRT 3 s, pulse pressure 15 mmHg. Tender right upper abdomen, liver 3 cm. Reduced air entry right base. No petechiae or gum bleeding.' }],
+      ['fbc', 'I', 'Urgent FBC (HCT)', '', { p: 2, by: 10, r: 'HCT 48% (was 38% on day 3). Platelets 32. WCC 2.1.' }],
+      ['bloods', 'I', 'Renal, LFT, glucose, VBG, GXM', '', { p: 2, iv: 1, r: 'AST 480, ALT 310, lactate 3.8, glucose 4.4, creatinine 96.' }],
+      ['usg', 'I', 'Bedside ultrasound', '', { p: 1, r: 'Gallbladder wall oedema, small right pleural effusion, ascites.' }],
+      ['hct2', 'I', 'Repeat HCT after fluid', '', { p: 2, need: 'fluid', needMsg: 'She has not had any fluid yet.', r: 'Three hours on: HR 128, BP 85/70, abdomen distended. HCT has FALLEN from 48% to 36%.' }],
+      ['iv', 'T', 'IV access', '', { p: 1, by: 8 }],
+      ['fluid', 'T', 'Crystalloid 5–10 ml/kg over 1 h', 'Then reassess', { p: 4, by: 15, iv: 1, e: 18, d: 0.5, r: 'Fluid running. Pulse volume improving.' }],
+      ['bolus', 'T', '20 ml/kg bolus ×2, fast', '', { w: 'Large fast boluses in compensated shock — risk of fluid overload', iv: 1, e: 6, d: 0.8 }],
+      ['plt', 'T', 'Platelet transfusion', 'For a count of 32', { w: 'Prophylactic platelet transfusion — not indicated', iv: 1 }],
+      ['nsaid', 'T', 'Ibuprofen', 'For the abdominal pain', { c: 'NSAID given in dengue', e: -12 }],
+      ['im', 'T', 'IM tramadol', '', { c: 'Intramuscular injection in dengue with platelets 32', e: -5 }],
+      ['steroid', 'T', 'IV dexamethasone', '', { w: 'Steroids in dengue — no benefit' }],
+      ['chart', 'T', 'Strict I/O + hourly vital signs', 'Dengue monitoring chart', { p: 2 }],
+      ['o2', 'T', 'Oxygen', '', { p: 1 }],
+      ['prbc', 'T', 'Packed cells 5–10 ml/kg', '', { p: 3, iv: 1, need: 'hct2', needMsg: 'What is the indication? You have no repeat HCT.', e: 12, d: 0.6, r: 'Blood running. HR settling.' }],
+      ['senior', 'C', 'Inform MO / specialist', '', { p: 2, by: 15 }],
+      ['notify', 'C', 'Notify the health office', 'Within 24 hours', { p: 1 }],
+      ['hdu', 'C', 'Request HDU / ICU bed', '', { p: 2 }],
     ],
-  },
-  {
-    id: 'sepsis', title: 'Fever and confusion', stem: 'Puan Halimah, 67, diabetic. Two days of fever, vomiting and loin pain; confused since this morning. T 39.2 °C, HR 124, BP 82/48, RR 28, SpO₂ 92% on air, GCS 13. Urine cloudy. Capillary glucose 19 mmol/L.',
-    items: [
-      { k: 'text', q: 'What is her qSOFA score and how do you work it out? State your working diagnosis and the likely source.', max: 5, rub: [
-        ['qSOFA 3', 'qsofa.{0,12}3|3 ?/ ?3|score (of|is|=)? ?3|three'], ['Respiratory rate ≥ 22', 'rr|resp'], ['Systolic BP ≤ 100', 'sbp|systolic|bp|blood pressure|hypotens'], ['Altered mentation', 'gcs|confus|mental|mentation|conscious'],
-        ['Sepsis / septic shock', 'sepsis|septic'], ['Urinary source / pyelonephritis', 'urin|uti|pyelo|urosepsis|kidney']] },
-      { k: 'multi', q: 'Select ALL components of your first-hour management.', opts: [
-        ['Serum lactate', 1], ['Blood cultures before antibiotics', 1], ['Broad-spectrum IV antibiotics within the first hour', 1], ['IV crystalloid 30 ml/kg, reassessing as you go', 1], ['Urinary catheter and hourly urine output', 1], ['Oxygen to keep SpO₂ ≥ 94%', 1],
-        ['Withhold antibiotics until culture results are back', -1], ['IV frusemide to improve urine output', -1], ['Oral antibiotics and review in the clinic', -1], ['IV hydrocortisone as the first treatment', 0]] },
-      { k: 'text', u: 'After 30 ml/kg of crystalloid: MAP 55 mmHg, lactate 5.8 mmol/L, urine output 10 ml in the last hour.', q: 'What is this now called, and what are your next steps?', max: 6, rub: [
-        ['Septic shock', 'septic shock'], ['Noradrenaline as first-line vasopressor', 'noradrenalin|norepinephrin|norad'], ['Target MAP ≥ 65', '65'], ['Central / arterial line (do not delay vasopressor for it)', 'central|cvl|cvc|arterial line|art line|peripheral'],
-        ['Repeat lactate', 'repeat.{0,20}lactate|lactate.{0,25}(repeat|clear|trend|again)'], ['Source control: imaging for obstruction / abscess, urology', 'source control|ultrasound|ct |kub|obstruct|drain|urolog|nephrostomy'],
-        ['ICU / HDU referral', 'icu|hdu|intensive|anaesth|critical care'], ['Hydrocortisone if vasopressor-refractory', 'hydrocort|steroid'], ['Insulin / glucose control', 'insulin|glucose|sugar|dka']] },
-    ],
-  },
-  {
-    id: 'nf', title: 'Painful leg', stem: 'Mr Ganesan, 55, poorly controlled diabetes. Left leg pain for 2 days after a small scratch, now unbearable. The calf is tense and swollen, with dusky purple skin, haemorrhagic bullae and crepitus. The erythema has passed the line drawn 2 hours ago. T 38.8 °C, HR 120, BP 95/60.',
-    items: [
-      { k: 'text', q: 'What is the most likely diagnosis? List the clinical features that distinguish it from simple cellulitis.', max: 5, rub: [
-        ['Necrotising fasciitis', 'necroti[sz]ing|nec ?fasc|\\bnf\\b|fasciitis'], ['Pain out of proportion', 'out of proportion|severe pain|disproportion'], ['Haemorrhagic bullae / blisters', 'bulla|blister'], ['Crepitus / gas in tissues', 'crepit|gas'],
-        ['Dusky skin / necrosis', 'dusky|necros|purpl|skin (discolo|change)'], ['Rapid progression', 'rapid|progress|spread'], ['Systemic toxicity', 'toxic|sepsis|septic|tachy|hypotens|shock|unwell'], ['Tense oedema / skin anaesthesia beyond the erythema', 'tense|woody|an(a)?esthesia|numb']] },
-      { k: 'multi', q: 'Select ALL appropriate actions now.', opts: [
-        ['IV fluid resuscitation', 1], ['Blood cultures, then broad-spectrum IV antibiotics including clindamycin', 1], ['URGENT surgical/orthopaedic referral for debridement tonight', 1], ['Glucose, ketones and blood gas; start insulin if needed', 1], ['IV analgesia', 1], ['Inform the MO/specialist and keep nil by mouth', 1],
-        ['Arrange an MRI and refer when the report is ready', -1], ['Oral cloxacillin, elevate the leg, review tomorrow', -1], ['Incise the bullae at the bedside and send home', -1]] },
-      { k: 'text', q: 'Name the laboratory risk score used for this condition and its components. How do you interpret it, and can a low score rule the diagnosis out?', max: 6, rub: [
-        ['LRINEC score', 'lrinec'], ['CRP', 'crp|c.?reactive'], ['White cell count', 'wcc|wbc|white (cell|blood|count)|twc|leu[ck]ocyte'], ['Haemoglobin', 'h(a)?emoglobin|\\bhb\\b'], ['Sodium', 'sodium|\\bna\\b'], ['Creatinine', 'creatinine'], ['Glucose', 'glucose|sugar'],
-        ['Score ≥ 6 suspicious, ≥ 8 high risk', '\\b6\\b|\\b8\\b|six|eight'], ['A low score does not exclude it — clinical diagnosis, do not delay surgery', 'not (exclude|rule)|clinical|cannot|can\\\'?t|does ?n.?t']] },
-      { k: 'single', q: 'What is the definitive treatment?', opts: [
-        ['Emergency surgical exploration and radical debridement', 1], ['Seven days of IV antibiotics, operate if no improvement', -1], ['Hyperbaric oxygen', 0], ['Needle aspiration of the bullae', 0]] },
-    ],
-  },
-  {
-    id: 'ugib', title: 'Vomiting blood', stem: 'Mr Lee, 49, heavy alcohol use. Three large fresh haematemeses (about 1 litre) and black stool today. Drowsy, HR 130, BP 78/40, RR 24, cold peripheries. Jaundiced, spider naevi, ascites.',
-    items: [
-      { k: 'multi', q: 'Select ALL appropriate immediate actions.', opts: [
-        ['Two large-bore IV lines; FBC, coagulation, renal/liver profile, GXM 4–6 units', 1], ['Activate blood early; transfuse without waiting for the Hb', 1], ['Protect the airway: left lateral, suction, consider intubation', 1], ['IV terlipressin (or octreotide)', 1], ['IV ceftriaxone 1 g', 1], ['IV proton pump inhibitor', 1], ['Urgent referral for endoscopy (surgical/gastro on call)', 1],
-        ['Three litres of saline fast, aiming for a systolic of 120', -1], ['Oral propranolol now to lower portal pressure', -1], ['Iced-water gastric lavage through a nasogastric tube', 0], ['Wait for the haemoglobin before giving blood', -1]] },
-      { k: 'text', q: 'State your transfusion targets and how you would correct coagulopathy in this suspected variceal bleed.', max: 5, rub: [
-        ['Restrictive Hb target 7–8 g/dL', '\\b7\\b|\\b8\\b|70|80|restrictive'], ['Avoid over-transfusion (raises portal pressure / rebleeding)', 'over.?transfus|portal pressure|rebleed|avoid (excess|over)'], ['Platelets if < 50', 'platelet'],
-        ['FFP / cryoprecipitate for INR > 1.5 or low fibrinogen', 'ffp|fresh frozen|cryo|fibrinogen|inr'], ['Vitamin K', 'vitamin k|vit k|phytomenadione'], ['Massive transfusion protocol / balanced products', 'massive transfusion|mtp|1 ?: ?1'], ['Calcium replacement', 'calcium']] },
-      { k: 'text', q: 'Name a risk score used in upper GI bleeding, state when endoscopy should be done, and describe your options if bleeding cannot be controlled.', max: 6, rub: [
-        ['Glasgow-Blatchford or Rockall score', 'blatchford|gbs|rockall|aims65'], ['Endoscopy after resuscitation, within 12 hours for suspected varices (24 h otherwise)', '12 ?h|twelve|24 ?h|urgent|after resus|within'],
-        ['Variceal band ligation', 'band|ligation|evl'], ['Balloon tamponade (Sengstaken-Blakemore) as a bridge', 'sengstaken|blakemore|balloon|tamponade|minnesota'], ['Intubate before balloon / endoscopy', 'intubat'],
-        ['TIPS / interventional radiology', 'tips|shunt|radiolog|emboli'], ['Surgery / ICU escalation', 'surg|icu|hdu']] },
-    ],
-  },
-  {
-    id: 'triage', title: 'Triage counter', stem: 'You are covering the primary triage counter. Assign each patient to Zon Merah (critical), Zon Kuning (semi-critical) or Zon Hijau (non-critical).', shuffle: true,
-    items: [
-      { k: 'triage', q: '60-year-old man, chest pain for 30 minutes, sweaty and pale. HR 110, BP 85/50.', a: 'red' },
-      { k: 'triage', q: '25-year-old woman twisted her ankle playing futsal. Walks in limping. Vital signs normal.', a: 'green' },
-      { k: 'triage', q: '8-year-old with asthma. Speaks in phrases, RR 36, SpO₂ 93% on air, alert.', a: 'yellow' },
-      { k: 'triage', q: '35-year-old man fell 3 metres from a ladder. GCS 15, vital signs normal, deformed forearm, back pain.', a: 'yellow' },
-      { k: 'triage', q: '70-year-old woman found unresponsive. GCS 6, snoring respiration.', a: 'red' },
-      { k: 'triage', q: '30-year-old woman, fever and runny nose for 3 days, eating and drinking. T 37.9 °C, other vital signs normal.', a: 'green' },
-      { k: 'triage', q: '45-year-old man, known epilepsy, still fitting on arrival after 10 minutes.', a: 'red' },
-      { k: 'triage', q: '65-year-old man unable to pass urine since morning, severe suprapubic pain. HR 96, BP 150/90.', a: 'yellow' },
-    ],
-  },
-  {
-    id: 'dengue', title: 'Day 5 of fever', stem: 'Cik Mei Ling, 26, 55 kg. Fever for 5 days, afebrile since last night. Now persistent vomiting, abdominal pain and lethargy. HR 118, BP 100/85, CRT 3 s, cold peripheries. FBC: HCT 48% (was 38% on day 3), platelets 32, WCC 2.1. NS1 positive.',
-    items: [
-      { k: 'text', q: 'Which phase of dengue is she in? List the warning signs present and classify her illness.', max: 6, rub: [
-        ['Critical phase', 'critical'], ['Warning sign: abdominal pain', 'abdominal pain|abdo'], ['Warning sign: persistent vomiting', 'vomit'], ['Warning sign: lethargy', 'letharg'],
-        ['Rising haematocrit with rapidly falling platelets', 'h(a)?ematocrit|hct|platelet'], ['Narrow pulse pressure (≤ 20 mmHg)', 'pulse pressure|narrow'],
-        ['Compensated shock', 'compensated'], ['Severe dengue / dengue shock syndrome', 'severe dengue|shock syndrome|dss|dengue shock']] },
-      { k: 'multi', q: 'Select ALL appropriate actions now.', opts: [
-        ['IV isotonic crystalloid 5–10 ml/kg over 1 hour, then reassess', 1], ['HCT before and after the fluid bolus', 1], ['Admit to HDU/ward with hourly vital signs and strict intake/output charting', 1], ['GXM, liver and renal profile, glucose, blood gas/lactate', 1], ['Notify the case to the district health office', 1],
-        ['Prophylactic platelet transfusion for a count of 32', 0], ['Ibuprofen for the abdominal pain', -1], ['IM tramadol', -1], ['Discharge with a dengue monitoring card and review tomorrow', -1], ['Two litres of saline as fast as possible', 0]] },
-      { k: 'text', u: 'Three hours later, after two fluid boluses: HR 128, BP 85/70, abdomen distended. HCT has FALLEN from 48% to 36%.', q: 'How do you interpret this, and what will you do?', max: 5, rub: [
-        ['Significant / occult bleeding', 'bleed|h(a)?emorrhage'], ['Transfuse packed cells or fresh whole blood', 'packed cell|prbc|whole blood|blood transfus|transfus'], ['Dose 5–10 ml/kg packed cells', '5.{0,6}10|ml ?/ ?kg|10 ?ml|5 ?ml'],
-        ['Check ABCS: acidosis, bleeding, calcium, sugar', 'abcs|acidosis|calcium|sugar|glucose'], ['More crystalloid alone is wrong', 'not (give|more)|avoid|stop (the )?(crystalloid|fluid)|overload'], ['Escalate: ICU / specialist', 'icu|hdu|specialist|intensive|senior|consultant'], ['Look for the source (GI bleed)', 'gi |gastro|mel(a)?ena|source']] },
-    ],
+    vivas: [
+      { on: 'exam', q: 'MO: "Which phase is she in? What warning signs does she have, and how do you classify her?"', max: 5, rub: [
+        ['Critical phase', 'critical'], ['Abdominal pain', 'abdominal pain|abdo'], ['Persistent vomiting', 'vomit'], ['Lethargy', 'letharg'], ['Rising HCT with falling platelets', 'h(a)?ematocrit|hct|platelet'], ['Narrow pulse pressure', 'pulse pressure|narrow'],
+        ['Compensated shock', 'compensated'], ['Severe dengue / dengue shock syndrome', 'severe dengue|shock syndrome|\\bdss\\b|dengue shock']] },
+      { on: 'hct2', q: 'Specialist: "Her HCT has dropped from 48 to 36 but she looks worse — HR 128, BP 85/70, tense abdomen. What does that mean and what will you do?"', max: 4, rub: [
+        ['Significant / occult bleeding', 'bleed|h(a)?emorrhage'], ['Transfuse packed cells / fresh whole blood', 'packed cell|prbc|whole blood|transfus|blood'], ['5–10 ml/kg', '5.{0,6}10|ml ?/ ?kg'], ['ABCS: acidosis, bleeding, calcium, sugar', 'abcs|acidosis|calcium|sugar|glucose'], ['Escalate to ICU / specialist', 'icu|hdu|intensive|consultant'], ['Look for the source', 'gastro|mel(a)?ena|source|\\bgi\\b']] }],
+    plan: [['HDU/ICU with hourly monitoring and HCT-guided fluids', 1], ['General ward with 4-hourly observations', 0], ['Discharge with a dengue card, review tomorrow', -1], ['Observe in Zon Hijau and repeat FBC in 6 hours', -1]],
   },
 ];

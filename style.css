@@ -219,3 +219,15 @@ body.xlock #exam{user-select:none;-webkit-user-select:none;-webkit-touch-callout
 #xCover.on{display:grid}#xCover b{font-size:26px;color:var(--red)}
 @media print{body{display:none!important}}
 @media (max-width:700px){.xrub{columns:1}.modes{grid-template-columns:1fr}}
+#exam .card.wide{max-width:1120px}
+.xmini{display:flex;gap:18px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px;color:var(--mute)}
+.xmini b{color:var(--ink);font-size:15px}.xmini #xStat{margin-left:auto;font-weight:700;color:var(--yel)}.xmini #xStat.good{color:var(--green)}.xmini #xStat.bad{color:var(--red)}
+#x_compPPK,#x_compHO,#x_sidePPK{display:none}
+.log .who.YOU{background:#0e7c86;color:#fff}.log small{color:var(--mute)}
+.act.busy{border-color:var(--cyan);opacity:1!important}.act.busy i.pg{animation:xpg 2.5s linear forwards}
+@keyframes xpg{from{width:0}to{width:100%}}
+.xviva{display:none;position:fixed;inset:0;z-index:40;background:#05090bd9;place-items:center;padding:14px}
+.xviva.on{display:grid}
+.xvbox{width:min(720px,100%);background:var(--panel);border:2px solid var(--amber);border-radius:12px;padding:16px 18px;box-shadow:0 20px 60px #000a}
+.xstem.xbig{font-size:19px;min-height:84px}
+.xrub.one{columns:1}.xrub code{color:var(--mute);margin-right:6px}
