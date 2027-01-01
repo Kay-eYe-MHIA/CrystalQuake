@@ -30,12 +30,27 @@ Walk up to the shop counter in the hub and use the prompt. It sells crystals for
 shards (only tiers your shockwave can already reach), timed boosts for materials
 (x2 training, x2 stomp shards, x1.5 luck), and buys spare materials.
 
+### Research lab
+
+Opposite the shop. One project runs at a time, costs shards and materials, takes
+real time (it keeps going offline) and gives a permanent bonus: shockwave power,
+training gains, geode income, crystal luck or shorter expeditions.
+
 ### Plots
 
 Every player is given one of twelve plots (the **MY PLOT** button teleports you
 there). Your team stands on it for others to see. Entities that are *not* on the
 team or an expedition rest there and fill the plot's geode with shards, including
 while you are offline (up to four hours' worth), so a big collection always pays.
+
+## Preview
+
+These are renders of the parts the game's own hub and model code creates, drawn
+outside Roblox, so lighting and materials will look different in Studio.
+
+![Hub overview](docs/preview/hub-overview.png)
+![Entities](docs/preview/entities.png)
+![A player plot](docs/preview/plot-kay.png)
 
 ## What is in this first slice
 
@@ -48,9 +63,11 @@ while you are offline (up to four hours' worth), so a big collection always pays
 | 4 expedition environments | Playable |
 | Machine unlocks and 4 upgrades | Playable |
 | Shop (crystals, boosts, material trade) | Playable |
-| Player plots (team display, idle geode, teleport) | Playable, Entities are placeholder spheres |
+| Research lab (5 technologies, timed projects) | Playable |
+| Entity models (16 species, 3 mutation looks, team follows its owner) | Built from simple parts |
+| Player plots (team display, idle geode, teleport) | Playable |
 | Saving (DataStore, autosave, session-only fallback if loading fails) | Basic, no session locking yet |
-| Research facilities, plot decorating, Entity models, sound | Not started |
+| Plot decorating, animation, sound | Not started |
 
 Balance numbers are first guesses and all live in `src/shared/Config`.
 
@@ -58,7 +75,8 @@ Balance numbers are first guesses and all live in `src/shared/Config`.
 
 ```
 default.project.json     Rojo project
-src/shared/Config/       Tunable data: Entities.luau, World.luau
+src/shared/Config/       Tunable data: Entities.luau, EntityModels.luau, World.luau
+src/shared/EntityModel.luau  Builds an Entity's model from its part list
 src/shared/Logic.luau    Pure game rules, shared by server and client
 src/shared/Format.luau   Number and time formatting
 src/server/              Data, hub + shop builder, plots, training, stomping, action handlers

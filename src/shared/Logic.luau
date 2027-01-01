@@ -24,6 +24,7 @@ function Logic.newPlayerData()
 		expeditions = {}, -- array of { id, party = { uids }, endsAt }
 		boosts = {}, -- boost id -> time it ends
 		geode = { stored = 0, last = 0 }, -- plot geode: shards waiting, last accrual time
+		research = { levels = {} }, -- tech id -> level, plus `active = { id, endsAt }` while researching
 	}
 end
 
@@ -34,6 +35,9 @@ function Logic.reconcile(data)
 		if data[key] == nil or type(data[key]) ~= type(value) then
 			data[key] = value
 		end
+	end
+	if type(data.research.levels) ~= "table" then
+		data.research.levels = {}
 	end
 	return data
 end
@@ -251,11 +255,71 @@ function Logic.teamBonuses(data)
 end
 
 ---------------------------------------------------------------------------
+-- Research
+---------------------------------------------------------------------------
+
+function Logic.techLevel(data, techId: string): number
+	return data.research.levels[techId] or 0
+end
+
+-- Multiplier a technology currently gives (1 at level 0).
+function Logic.techMult(data, techId: string): number
+	return 1 + World.TechById[techId].perLevel * Logic.techLevel(data, techId)
+end
+
+function Logic.researchCost(techId: string, level: number)
+	local tech = World.TechById[techId]
+	return {
+		shards = math.floor(tech.shards.base * tech.shards.growth ^ level),
+		materials = { [tech.material.id] = tech.material.amount * (level + 1) },
+	}
+end
+
+function Logic.researchTime(techId: string, level: number): number
+	local tech = World.TechById[techId]
+	return math.floor(tech.time.base * tech.time.growth ^ level)
+end
+
+function Logic.startResearch(data, techId: string, now: number): (boolean, string?)
+	local tech = World.TechById[techId]
+	if not tech then
+		return false, "Unknown technology."
+	end
+	if data.research.active then
+		return false, "The lab is busy with another project."
+	end
+	local level = Logic.techLevel(data, techId)
+	if level >= tech.max then
+		return false, "That technology is fully researched."
+	end
+	if not Logic.pay(data, Logic.researchCost(techId, level)) then
+		return false, "You cannot afford that project yet."
+	end
+	data.research.active = { id = techId, endsAt = now + Logic.researchTime(techId, level) }
+	return true, nil
+end
+
+-- Completes the running project if its time is up. Returns the tech id, or nil.
+function Logic.finishResearch(data, now: number): string?
+	local active = data.research.active
+	if type(active) ~= "table" or type(active.endsAt) ~= "number" or now < active.endsAt then
+		return nil
+	end
+	data.research.active = nil
+	local tech = World.TechById[active.id]
+	if not tech then
+		return nil
+	end
+	data.research.levels[active.id] = math.min(tech.max, Logic.techLevel(data, active.id) + 1)
+	return active.id
+end
+
+---------------------------------------------------------------------------
 -- Stomping and crystals
 ---------------------------------------------------------------------------
 
 function Logic.stompPower(data): number
-	return math.max(1, data.strength) * Logic.teamBonuses(data).stomp
+	return math.max(1, data.strength) * Logic.teamBonuses(data).stomp * Logic.techMult(data, "Seismology")
 end
 
 function Logic.stompCooldown(data): number
@@ -319,7 +383,7 @@ function Logic.openCrystal(rng, data, crystalId: string, now: number?)
 	end
 	data.crystals[crystalId] -= 1
 
-	local luck = Logic.teamBonuses(data).luck
+	local luck = Logic.teamBonuses(data).luck * Logic.techMult(data, "Crystallography")
 	if now then
 		luck *= Logic.boostMult(data, "Luck", now)
 	end
@@ -484,7 +548,7 @@ end
 -- Shards per second the geode earns right now.
 function Logic.geodeRate(data): number
 	local stompsPerMinute = Logic.idlePower(data) / World.Plot.idlePowerPerStomp
-	return stompsPerMinute * Logic.stompShards(Logic.stompPower(data)) / 60
+	return stompsPerMinute * Logic.stompShards(Logic.stompPower(data)) / 60 * Logic.techMult(data, "Resonance")
 end
 
 -- Adds what the geode earned since the last call (uses the current rate for
@@ -529,6 +593,10 @@ function Logic.expeditionPower(data, party): number
 	return power
 end
 
+function Logic.expeditionDuration(data, expeditionId: string): number
+	return math.floor(World.ExpeditionById[expeditionId].duration * Logic.techMult(data, "Cartography"))
+end
+
 -- Reward multiplier for sending a party of this power to an environment.
 function Logic.expeditionMult(expeditionId: string, power: number): number
 	local expedition = World.ExpeditionById[expeditionId]
@@ -566,7 +634,7 @@ function Logic.startExpedition(data, expeditionId: string, party, now: number): 
 	table.insert(data.expeditions, {
 		id = expeditionId,
 		party = table.clone(party),
-		endsAt = now + expedition.duration,
+		endsAt = now + Logic.expeditionDuration(data, expeditionId),
 	})
 	return true, nil
 end

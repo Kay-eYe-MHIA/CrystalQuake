@@ -18,7 +18,7 @@ local Remotes = {
 	State = make("State"), -- server -> client: full player data
 	Notify = make("Notify"), -- server -> client: (text, kind?)
 	Shockwave = make("Shockwave"), -- server -> all clients: (position, radius)
-	OpenShop = make("OpenShop"), -- server -> client: show the shop panel
+	OpenPanel = make("OpenPanel"), -- server -> client: show a hub building's panel ("Shop" / "Research")
 }
 
 folder.Parent = ReplicatedStorage

@@ -58,67 +58,160 @@ end
 Hub.part = part
 Hub.sign = sign
 
-local function buildShop(parent: Instance)
-	local origin = World.Shop.position
-	local wood = Color3.fromRGB(120, 88, 62)
-	local shop = Instance.new("Folder")
-	shop.Name = "Shop"
+-- A small open-fronted building with a counter and a prompt that opens a panel.
+-- `facing` is 1 when the open side faces +X, -1 when it faces -X.
+local function buildStall(parent: Instance, style)
+	local origin: Vector3 = style.position
+	local facing: number = style.facing
+	local stall = Instance.new("Folder")
+	stall.Name = style.name
 
 	part({
 		Name = "Floor",
 		Size = Vector3.new(26, 1, 22),
 		Position = origin + Vector3.new(0, 0.5, 0),
-		Color = Color3.fromRGB(70, 62, 58),
-		Material = Enum.Material.WoodPlanks,
-		Parent = shop,
+		Color = style.floorColor,
+		Material = style.floorMaterial,
+		Parent = stall,
 	})
 	part({
 		Name = "BackWall",
 		Size = Vector3.new(1, 12, 22),
-		Position = origin + Vector3.new(-12.5, 7, 0),
-		Color = wood,
-		Material = Enum.Material.Wood,
-		Parent = shop,
+		Position = origin + Vector3.new(-12.5 * facing, 7, 0),
+		Color = style.wallColor,
+		Material = style.wallMaterial,
+		Parent = stall,
 	})
 	for _, z in ipairs({ -10.5, 10.5 }) do
 		part({
 			Name = "Pillar",
 			Size = Vector3.new(1, 12, 1),
-			Position = origin + Vector3.new(12, 7, z),
-			Color = wood,
-			Material = Enum.Material.Wood,
-			Parent = shop,
+			Position = origin + Vector3.new(12 * facing, 7, z),
+			Color = style.wallColor,
+			Material = style.wallMaterial,
+			Parent = stall,
 		})
 	end
 	local roof = part({
 		Name = "Roof",
 		Size = Vector3.new(28, 1, 24),
 		Position = origin + Vector3.new(0, 13.5, 0),
-		Color = Color3.fromRGB(80, 200, 255),
+		Color = style.roofColor,
 		Material = Enum.Material.Metal,
-		Parent = shop,
+		Parent = stall,
 	})
-	sign(roof, { "SHOP", "Crystals, boosts and trade" }, 4)
+	sign(roof, style.sign, 4)
 
 	local counter = part({
 		Name = "Counter",
 		Size = Vector3.new(3, 3.5, 14),
-		Position = origin + Vector3.new(-5, 2.75, 0),
+		Position = origin + Vector3.new(-5 * facing, 2.75, 0),
 		Color = Color3.fromRGB(58, 66, 94),
 		Material = Enum.Material.Metal,
-		Parent = shop,
+		Parent = stall,
 	})
 	local prompt = Instance.new("ProximityPrompt")
-	prompt.ObjectText = "Shop"
-	prompt.ActionText = "Browse"
+	prompt.ObjectText = style.promptObject
+	prompt.ActionText = style.promptAction
 	prompt.MaxActivationDistance = 14
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = counter
 	prompt.Triggered:Connect(function(player)
-		Remotes.OpenShop:FireClient(player)
+		Remotes.OpenPanel:FireClient(player, style.panel)
 	end)
 
-	shop.Parent = parent
+	stall.Parent = parent
+	return stall, counter
+end
+
+local function buildShop(parent: Instance)
+	local _, counter = buildStall(parent, {
+		name = "Shop",
+		panel = "Shop",
+		position = World.Shop.position,
+		facing = 1,
+		floorColor = Color3.fromRGB(70, 62, 58),
+		floorMaterial = Enum.Material.WoodPlanks,
+		wallColor = Color3.fromRGB(120, 88, 62),
+		wallMaterial = Enum.Material.Wood,
+		roofColor = Color3.fromRGB(80, 200, 255),
+		sign = { "SHOP", "Crystals, boosts and trade" },
+		promptObject = "Shop",
+		promptAction = "Browse",
+	})
+	-- Sample crystals on the counter.
+	for index, crystal in ipairs(World.Crystals) do
+		part({
+			Name = "Display" .. crystal.id,
+			Size = Vector3.new(0.9, 1.8, 0.9),
+			CFrame = CFrame.new(counter.Position + Vector3.new(0, 2.6, (index - 2.5) * 3))
+				* CFrame.Angles(math.rad(12), math.rad(index * 40), math.rad(-10)),
+			Color = crystal.color,
+			Material = Enum.Material.Neon,
+			Transparency = 0.15,
+			CanCollide = false,
+			Parent = counter,
+		})
+	end
+end
+
+local function buildLab(parent: Instance)
+	local origin = World.Research.position
+	local stall = buildStall(parent, {
+		name = "ResearchLab",
+		panel = "Research",
+		position = origin,
+		facing = -1,
+		floorColor = Color3.fromRGB(215, 222, 230),
+		floorMaterial = Enum.Material.Marble,
+		wallColor = Color3.fromRGB(60, 110, 120),
+		wallMaterial = Enum.Material.Metal,
+		roofColor = Color3.fromRGB(120, 255, 200),
+		sign = { "RESEARCH LAB", "Study crystals for permanent bonuses" },
+		promptObject = "Research Lab",
+		promptAction = "Research",
+	})
+	-- A humming reactor: pedestal, glowing core and two rings.
+	local center = origin + Vector3.new(6, 0, 0)
+	part({
+		Name = "Pedestal",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(2, 5, 5),
+		CFrame = CFrame.new(center + Vector3.new(0, 2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(58, 66, 94),
+		Material = Enum.Material.Metal,
+		Parent = stall,
+	})
+	local core = part({
+		Name = "Core",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(3, 3, 3),
+		Position = center + Vector3.new(0, 6, 0),
+		Color = Color3.fromRGB(120, 255, 200),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = stall,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = core.Color
+	light.Range = 24
+	light.Parent = core
+	TweenService:Create(
+		core,
+		TweenInfo.new(1.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+		{ Position = center + Vector3.new(0, 7, 0) }
+	):Play()
+	for index, tilt in ipairs({ 25, -25 }) do
+		part({
+			Name = "Ring" .. index,
+			Size = Vector3.new(5.2, 0.25, 0.6),
+			CFrame = CFrame.new(center + Vector3.new(0, 6.5, 0)) * CFrame.Angles(0, math.rad(index * 90), math.rad(tilt)),
+			Color = Color3.fromRGB(230, 240, 245),
+			Material = Enum.Material.Metal,
+			CanCollide = false,
+			Parent = stall,
+		})
+	end
 end
 
 function Hub.machinePosition(tier: number): Vector3
@@ -240,6 +333,7 @@ function Hub.build()
 	crystals.Parent = hub
 
 	buildShop(hub)
+	buildLab(hub)
 
 	hub.Parent = Workspace
 	Hub.crystalFolder = crystals

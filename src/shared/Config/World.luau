@@ -223,6 +223,71 @@ for _, boost in ipairs(World.Boosts) do
 end
 World.MaxBoostTime = 60 * 60
 
+-- The research lab. One project runs at a time and keeps going while offline.
+-- Each level gives `perLevel` (a fraction) to the stat named in `desc`.
+-- Cost: shards = base * growth ^ level, material amount = amount * (level + 1).
+-- Time in seconds: base * growth ^ level.
+World.Research = {
+	position = Vector3.new(58, 0, 12),
+	range = 32,
+	techs = {
+		{
+			id = "Seismology",
+			name = "Seismology",
+			desc = "+10% shockwave power per level",
+			perLevel = 0.1,
+			max = 10,
+			shards = { base = 400, growth = 3 },
+			material = { id = "QuartzDust", amount = 3 },
+			time = { base = 60, growth = 1.7 },
+		},
+		{
+			id = "Kinetics",
+			name = "Kinetics",
+			desc = "+10% training gains per level",
+			perLevel = 0.1,
+			max = 10,
+			shards = { base = 400, growth = 3 },
+			material = { id = "QuartzDust", amount = 3 },
+			time = { base = 60, growth = 1.7 },
+		},
+		{
+			id = "Resonance",
+			name = "Geode Resonance",
+			desc = "+15% plot geode income per level",
+			perLevel = 0.15,
+			max = 10,
+			shards = { base = 800, growth = 3 },
+			material = { id = "QuartzDust", amount = 5 },
+			time = { base = 90, growth = 1.7 },
+		},
+		{
+			id = "Crystallography",
+			name = "Crystallography",
+			desc = "+5% crystal luck per level",
+			perLevel = 0.05,
+			max = 10,
+			shards = { base = 1500, growth = 3.2 },
+			material = { id = "EmberCore", amount = 3 },
+			time = { base = 120, growth = 1.7 },
+		},
+		{
+			id = "Cartography",
+			name = "Cartography",
+			desc = "-8% expedition time per level",
+			perLevel = -0.08,
+			max = 5,
+			shards = { base = 5000, growth = 5 },
+			material = { id = "EmberCore", amount = 6 },
+			time = { base = 300, growth = 2 },
+		},
+	},
+}
+World.TechById = {}
+for _, tech in ipairs(World.Research.techs) do
+	World.TechById[tech.id] = tech
+end
+
 -- Player plots. Entities that are not on the team or an expedition rest at the
 -- plot and mine its geode: every 100 idle power earns one stomp's worth of
 -- shards per minute, stored up to `geodeCapSeconds` (also while offline).

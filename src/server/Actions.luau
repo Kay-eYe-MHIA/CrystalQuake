@@ -221,15 +221,32 @@ function handlers.BuyMachine(player, data)
 	DataService.pushState(player)
 end
 
--- Shop actions only work while standing at the shop.
-local function atShop(player: Player): boolean
+-- Hub buildings only trade while you are standing at them.
+local function near(player: Player, place, message: string): boolean
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root and (root.Position - World.Shop.position).Magnitude <= World.Shop.range then
+	if root and (root.Position - place.position).Magnitude <= place.range then
 		return true
 	end
-	notify(player, "Visit the shop in the hub to trade.", "error")
+	notify(player, message, "error")
 	return false
+end
+
+local function atShop(player: Player): boolean
+	return near(player, World.Shop, "Visit the shop in the hub to trade.")
+end
+
+function handlers.StartResearch(player, data, techId)
+	if type(techId) ~= "string" or not near(player, World.Research, "Visit the research lab in the hub.") then
+		return
+	end
+	local ok, reason = Logic.startResearch(data, techId, Workspace:GetServerTimeNow())
+	if not ok then
+		notify(player, reason or "Could not start that project.", "error")
+		return
+	end
+	notify(player, "Research started: " .. World.TechById[techId].name .. ".")
+	DataService.pushState(player)
 end
 
 function handlers.BuyCrystals(player, data, crystalId, amount)
@@ -306,6 +323,26 @@ function Actions.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		budget[player] = nil
+	end)
+
+	-- Finished research is applied here, including projects that ended offline.
+	task.spawn(function()
+		while true do
+			task.wait(1)
+			local now = Workspace:GetServerTimeNow()
+			for _, player in ipairs(Players:GetPlayers()) do
+				local data = DataService.get(player)
+				local techId = data and Logic.finishResearch(data, now)
+				if techId then
+					notify(
+						player,
+						string.format("Research complete: %s level %d!", World.TechById[techId].name, Logic.techLevel(data, techId)),
+						"entity"
+					)
+					DataService.pushState(player)
+				end
+			end
+		end
 	end)
 end
 

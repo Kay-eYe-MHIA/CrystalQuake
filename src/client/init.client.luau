@@ -11,6 +11,7 @@ local World = require(Shared.Config.World)
 local Format = require(Shared.Format)
 local Logic = require(Shared.Logic)
 local Device = require(script.Device)
+local Followers = require(script.Followers)
 local Ui = require(script.Ui)
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -18,7 +19,7 @@ local Action = Remotes:WaitForChild("Action") :: RemoteEvent
 local State = Remotes:WaitForChild("State") :: RemoteEvent
 local Notify = Remotes:WaitForChild("Notify") :: RemoteEvent
 local Shockwave = Remotes:WaitForChild("Shockwave") :: RemoteEvent
-local OpenShop = Remotes:WaitForChild("OpenShop") :: RemoteEvent
+local OpenPanel = Remotes:WaitForChild("OpenPanel") :: RemoteEvent
 
 local Theme = Ui.Theme
 local player = Players.LocalPlayer
@@ -311,6 +312,7 @@ end)
 ---------------------------------------------------------------------------
 
 Device.init(gui, Action)
+Followers.start()
 
 State.OnClientEvent:Connect(function(newData)
 	data = newData
@@ -319,7 +321,7 @@ State.OnClientEvent:Connect(function(newData)
 end)
 
 Notify.OnClientEvent:Connect(toast)
-OpenShop.OnClientEvent:Connect(Device.openShop)
+OpenPanel.OnClientEvent:Connect(Device.openPanel)
 
 task.spawn(function()
 	while true do

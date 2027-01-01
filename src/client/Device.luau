@@ -538,7 +538,65 @@ local function renderShop()
 	end
 end
 
+-- Only reachable through the research lab's prompt in the hub.
+local function renderResearch()
+	local now = Workspace:GetServerTimeNow()
+	local active = data.research.active
+	if active then
+		local tech = World.TechById[active.id]
+		local remaining = active.endsAt - now
+		note(
+			string.format(
+				'<b>Researching:</b> %s level %d  ·  <font color="%s">%s</font>',
+				if tech then tech.name else active.id,
+				Logic.techLevel(data, active.id) + 1,
+				Ui.hex(Theme.good),
+				if remaining > 0 then Format.duration(remaining) .. " left" else "finishing..."
+			)
+		)
+	else
+		note("The lab is idle. Pick a project: research is permanent and keeps running while you are offline.")
+	end
+
+	for _, tech in ipairs(World.Research.techs) do
+		local level = Logic.techLevel(data, tech.id)
+		local maxed = level >= tech.max
+		local detail = tech.desc
+		local cost = nil
+		if not maxed then
+			cost = Logic.researchCost(tech.id, level)
+			detail ..= "  ·  " .. costText(cost) .. "  ·  " .. Format.duration(Logic.researchTime(tech.id, level))
+		end
+		local running = active ~= nil and active.id == tech.id
+		row(
+			string.format(
+				'<b>%s</b>  Lv.%d/%d\n<font color="%s">%s</font>',
+				tech.name,
+				level,
+				tech.max,
+				Ui.hex(Theme.subtle),
+				detail
+			),
+			{
+				{
+					text = if maxed then "MAX" elseif running then "Running" else "Research",
+					width = 86,
+					color = if cost and not active and Logic.canAfford(data, cost) then Theme.good else Theme.button,
+					onClick = if maxed or active
+						then nil
+						else function()
+							send("StartResearch", tech.id)
+						end,
+				},
+			}
+		)
+	end
+end
+
+local HUB_PANELS = { Shop = "SHOP", Research = "RESEARCH LAB" }
+
 local renderers = {
+	Research = renderResearch,
 	Shop = renderShop,
 	Crystals = renderCrystals,
 	Entities = renderEntities,
@@ -577,16 +635,20 @@ end
 
 function Device.toggle()
 	panel.Visible = not panel.Visible
-	if panel.Visible and activeTab == "Shop" then
+	if panel.Visible and HUB_PANELS[activeTab] then
 		activeTab = "Crystals"
 	end
 	title.Text = "<b>QUAKE-PAD</b>"
 	Device.render()
 end
 
-function Device.openShop()
-	activeTab = "Shop"
-	title.Text = "<b>SHOP</b>"
+-- Opens a hub building's panel ("Shop" or "Research").
+function Device.openPanel(name: string)
+	if not HUB_PANELS[name] then
+		return
+	end
+	activeTab = name
+	title.Text = "<b>" .. HUB_PANELS[name] .. "</b>"
 	panel.Visible = true
 	list.CanvasPosition = Vector2.zero
 	Device.render()
@@ -670,7 +732,7 @@ function Device.init(gui: ScreenGui, actionRemote: RemoteEvent)
 	task.spawn(function()
 		while true do
 			task.wait(1)
-			if panel.Visible and (activeTab == "Expeditions" or activeTab == "Shop") then
+			if panel.Visible and (activeTab == "Expeditions" or HUB_PANELS[activeTab]) then
 				Device.render()
 			end
 		end

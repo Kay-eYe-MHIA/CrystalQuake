@@ -29,6 +29,7 @@ local function tick(player: Player)
 			if tier <= data.machineTier then
 				rate = World.Machines[tier].rate
 					* Logic.teamBonuses(data).train
+					* Logic.techMult(data, "Kinetics")
 					* Logic.boostMult(data, "Training", Workspace:GetServerTimeNow())
 			else
 				locked = true

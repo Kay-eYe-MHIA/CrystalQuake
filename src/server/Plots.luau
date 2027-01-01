@@ -2,7 +2,6 @@
 -- geode that their resting Entities fill with shards over time.
 
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -10,6 +9,7 @@ local Entities = require(Shared.Config.Entities)
 local World = require(Shared.Config.World)
 local Format = require(Shared.Format)
 local Logic = require(Shared.Logic)
+local EntityModel = require(Shared.EntityModel)
 local DataService = require(script.Parent.DataService)
 local Hub = require(script.Parent.Hub)
 local Remotes = require(script.Parent.Remotes)
@@ -74,7 +74,7 @@ local function updateDisplay(plot, data)
 	for _, uid in ipairs(data.team) do
 		local entity = data.entities[uid]
 		if entity then
-			table.insert(parts, table.concat({ uid, entity.level, entity.role }, ":"))
+			table.insert(parts, table.concat({ uid, entity.level, entity.role, entity.mutation or "" }, ":"))
 		end
 	end
 	local signature = table.concat(parts, "|")
@@ -92,32 +92,29 @@ local function updateDisplay(plot, data)
 	end
 	for index, entity in ipairs(members) do
 		local species = Entities.Species[entity.species]
-		local rarity = Entities.Rarities[species.rarity]
-		local diameter = 3 * entity.size
-		local x = (index - (#members + 1) / 2) * 7
-		local rest = plot.center + Vector3.new(x, PLOT_TOP_Y + diameter / 2, -4)
-
-		-- Placeholder body until Entities get real models.
-		local body = Hub.part({
-			Name = species.name,
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(diameter, diameter, diameter),
-			Position = rest,
-			Color = rarity.color,
-			Material = if entity.mutation then Enum.Material.Neon else Enum.Material.SmoothPlastic,
-			CanCollide = false,
-			Parent = plot.display,
-		})
-		local labels = board(body, 2, diameter / 2 + 1.6)
+		local x = (index - (#members + 1) / 2) * 8
+		local model = EntityModel.build(entity)
+		-- Face the middle of the hub so visitors see them from the front.
+		local facing = if plot.center.X < 0 then -90 else 90
+		model:PivotTo(CFrame.new(plot.center + Vector3.new(0, PLOT_TOP_Y, x)) * CFrame.Angles(0, math.rad(facing), 0))
+		local labels = board(model.PrimaryPart :: BasePart, 2, EntityModel.height(entity) + 1.5)
 		labels[1].Text = species.name
-		labels[1].TextColor3 = rarity.color
+		labels[1].TextColor3 = Entities.Rarities[species.rarity].color
 		labels[2].Text = string.format("Lv.%d %s", entity.level, entity.role)
-		TweenService:Create(
-			body,
-			TweenInfo.new(0.8 + index * 0.13, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-			{ Position = rest + Vector3.new(0, 1.2, 0) }
-		):Play()
+		model.Parent = plot.display
 	end
+end
+
+-- Other players' clients read this to draw the team following its owner.
+local function publishTeam(player: Player, data)
+	local entries = {}
+	for _, uid in ipairs(data.team) do
+		local entity = data.entities[uid]
+		if entity then
+			table.insert(entries, table.concat({ entity.species, entity.mutation or "", entity.size }, ":"))
+		end
+	end
+	player:SetAttribute("TeamDisplay", table.concat(entries, ";"))
 end
 
 local function refresh(player: Player, data)
@@ -159,13 +156,13 @@ local function buildPlot(index: number, parent: Instance)
 		Material = Enum.Material.Concrete,
 		Parent = parent,
 	})
-	local labels = board(base, 2, 14)
+	local labels = board(base, 2, 20)
 	labels[1].Text = "Empty plot"
 
 	local geode = Hub.part({
 		Name = "Geode",
 		Size = Vector3.new(5, 6, 5),
-		CFrame = CFrame.new(center + Vector3.new(0, PLOT_TOP_Y + 2.6, 10)) * CFrame.Angles(math.rad(12), math.rad(35), math.rad(-8)),
+		CFrame = CFrame.new(center + Vector3.new(if center.X < 0 then -12 else 12, PLOT_TOP_Y + 2.6, 13)) * CFrame.Angles(math.rad(12), math.rad(35), math.rad(-8)),
 		Color = Color3.fromRGB(150, 110, 240),
 		Material = Enum.Material.Glass,
 		Transparency = 0.2,
@@ -242,7 +239,8 @@ function Plots.teleport(player: Player)
 		return
 	end
 	if character and character.PrimaryPart then
-		character:PivotTo(CFrame.new(plot.center + Vector3.new(0, PLOT_TOP_Y + 4, -12)))
+		local inward = if plot.center.X < 0 then 12 else -12
+		character:PivotTo(CFrame.new(plot.center + Vector3.new(inward, PLOT_TOP_Y + 4, 0)))
 	end
 end
 
@@ -255,6 +253,7 @@ function Plots.start()
 	folder.Parent = Hub.folder
 
 	DataService.onState(refresh)
+	DataService.onState(publishTeam)
 	Players.PlayerAdded:Connect(assign)
 	for _, player in ipairs(Players:GetPlayers()) do
 		assign(player)
